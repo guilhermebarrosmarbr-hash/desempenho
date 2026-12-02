@@ -277,7 +277,7 @@ function atualizarPainelLote(lote) {
 
   if (concluidas > 0) {
     btnDownloadZip.style.display = 'inline-flex';
-    btnDownloadZip.href = `/api/lotes/${lote.id}/download-zip`;
+    btnDownloadZip.href = `/api/lotes/${lote.id}/download-zip${API_TOKEN ? `?token=${encodeURIComponent(API_TOKEN)}` : ''}`;
   }
 
   // Renderiza tabela de consultas (ordenada alfabeticamente pelo nome, ignorando números)
@@ -423,7 +423,7 @@ async function carregarHistorico() {
           <td><span class="badge ${l.status === 'CONCLUIDO' ? 'badge-concluido' : 'badge-na-fila'}">${l.status}</span></td>
           <td>
             <button class="btn btn-secondary btn-sm" onclick="iniciarAcompanhamento('${l.id}')">Ver Lote</button>
-            ${l.concluidas > 0 ? `<a class="btn btn-success btn-sm" href="/api/lotes/${l.id}/download-zip">📦 Baixar ZIP</a>` : ''}
+            ${l.concluidas > 0 ? `<a class="btn btn-success btn-sm" href="/api/lotes/${l.id}/download-zip${API_TOKEN ? `?token=${encodeURIComponent(API_TOKEN)}` : ''}">📦 Baixar ZIP</a>` : ''}
           </td>
         </tr>
       `;
