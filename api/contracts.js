@@ -133,9 +133,12 @@ async function fetchAllPages(basePath, pageSize = 100) {
 }
 
 // ─── Supabase helper ──────────────────────────────────────────────────────────
-async function supabaseQuery(table, method, body = null, filters = '') {
+async function supabaseQuery(table, method, body = null, filters = '', upsert = false) {
   if (!SUPABASE_URL || !SUPABASE_KEY) return null;
   const url = new URL(`${SUPABASE_URL}/rest/v1/${table}${filters}`);
+  const prefer = upsert
+    ? 'resolution=merge-duplicates,return=representation'
+    : (method === 'POST' ? 'return=representation' : '');
   const opts = {
     hostname: url.hostname, port: 443,
     path: url.pathname + url.search,
@@ -144,7 +147,7 @@ async function supabaseQuery(table, method, body = null, filters = '') {
       'apikey': SUPABASE_KEY,
       'Authorization': 'Bearer ' + SUPABASE_KEY,
       'Content-Type': 'application/json',
-      'Prefer': method === 'POST' ? 'return=representation' : ''
+      ...(prefer ? { 'Prefer': prefer } : {})
     },
     timeout: 15000
   };
@@ -354,8 +357,14 @@ async function handler(req, res) {
         situacao_manual: data.situacaoManual || null,
         maquinas_contratadas: data.maquinasContratadas || null,
         updated_at: new Date().toISOString()
-      });
-      return res.status(200).json({ success: sbRes && sbRes.status < 300 });
+      }, '?on_conflict=auvo_group_id', true);
+      if (!sbRes || sbRes.status >= 300) {
+        return res.status(sbRes?.status || 500).json({
+          success: false,
+          error: sbRes?.data?.message || sbRes?.raw || 'Erro ao salvar contrato no Supabase.'
+        });
+      }
+      return res.status(200).json({ success: true });
     }
 
     // ── POST: salvar valor de equipamento ─────────────────────────────────────
@@ -373,8 +382,14 @@ async function handler(req, res) {
         incluido_contrato: data.incluidoContrato !== false,
         updated_at: new Date().toISOString(),
         updated_by: data.updatedBy || 'sistema'
-      });
-      return res.status(200).json({ success: sbRes && sbRes.status < 300 });
+      }, '?on_conflict=auvo_group_id,auvo_equipment_id', true);
+      if (!sbRes || sbRes.status >= 300) {
+        return res.status(sbRes?.status || 500).json({
+          success: false,
+          error: sbRes?.data?.message || sbRes?.raw || 'Erro ao salvar valor no Supabase.'
+        });
+      }
+      return res.status(200).json({ success: true });
     }
 
     // ── GET: status ───────────────────────────────────────────────────────────
