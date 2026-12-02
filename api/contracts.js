@@ -332,7 +332,38 @@ async function handler(req, res) {
     if (req.method === 'POST' && action === 'sync') {
       try {
         const result = await sincronizarCompleto();
-        return res.status(200).json({ success: true, ...result });
+        let localData = [];
+        if (SUPABASE_URL && SUPABASE_KEY) {
+          try {
+            const r = await supabaseQuery('auvo_contracts', 'GET', null, '');
+            if (r?.status === 200 && r.data) localData = Array.isArray(r.data) ? r.data : [];
+          } catch { /* sem Supabase */ }
+        }
+        const todos = montarContratosConsolidados(localData);
+        const kpis = {
+          contratosAtivos: todos.filter(c => c.situacao === 'ativo').length,
+          unidadesAtivas: todos.reduce((s, c) => s + c.unidadesAtivas, 0),
+          maquinasAtendimento: todos.filter(c => c.situacao === 'ativo').reduce((s, c) => s + c.equipsAtivosUnidadesAtivas, 0),
+          totalContratos: todos.length
+        };
+        return res.status(200).json({
+          success: true,
+          ...result,
+          kpis,
+          contratos: todos.map(c => ({
+            auvoId: c.auvoId,
+            nome: c.nome,
+            referencia: c.referencia,
+            situacao: c.situacao,
+            situacaoInferida: c.situacaoInferida,
+            totalUnidades: c.totalUnidades,
+            unidadesAtivas: c.unidadesAtivas,
+            totalEquipamentos: c.totalEquipamentos,
+            totalEquipamentosGeral: c.totalEquipamentosGeral,
+            maquinasContratadas: c.maquinasContratadas,
+            hasLocalData: c.hasLocalData
+          }))
+        });
       } catch (err) {
         return res.status(500).json({ success: false, error: err.message, lastSync: ultimaSincronizacao });
       }

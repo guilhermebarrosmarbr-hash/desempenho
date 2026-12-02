@@ -136,7 +136,18 @@ async function sincronizar() {
     const data = await r.json();
     if (!data.success) throw new Error(data.error);
     atualizarBannerSync(data);
-    await carregarContratos();
+    if (Array.isArray(data.contratos)) {
+      atualizarKPIs(data.kpis || {});
+      const filtrados = data.contratos.filter(c => {
+        const matchStatus = statusFiltro === 'todos' || c.situacao === statusFiltro;
+        const q = buscaTexto.toLowerCase();
+        const matchQ = !q || c.nome.toLowerCase().includes(q) || (c.referencia && c.referencia.toLowerCase().includes(q));
+        return matchStatus && matchQ;
+      });
+      renderizarTabela(filtrados);
+    } else {
+      await carregarContratos();
+    }
   } catch (err) {
     alert('Erro na sincronização: ' + err.message);
   } finally {
