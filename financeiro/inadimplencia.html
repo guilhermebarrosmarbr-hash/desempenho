@@ -148,6 +148,9 @@
                 <button class="btn btn-primary" id="btnNovaPendenciaManual">
                     ➕ Adicionar pendência manual
                 </button>
+                <button class="btn btn-secondary" id="btnParametrosCobranca">
+                    ⚙️ Parametrização de Cobrança
+                </button>
             </div>
             <div style="display: flex; gap: 8px;">
                 <a href="locacoes.html" class="btn btn-secondary btn-sm">&larr; Módulo 08: Locações</a>
@@ -312,6 +315,70 @@
                     </div>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- Modal Parametrização de Cobrança -->
+    <div id="modalParametrosCobranca" class="modal-overlay" style="display: none;">
+        <div class="modal-card" style="max-width: 780px;">
+            <div class="modal-header">
+                <h3 style="color: #fff; font-size: 1.15rem; font-weight: 700;">⚙️ Parametrização de Cobrança</h3>
+                <button type="button" class="modal-close">&times;</button>
+            </div>
+
+            <div style="margin-bottom: 24px;">
+                <h4 style="color: #fff; font-size: 0.95rem; margin-bottom: 10px;">1. Cor e Logo por Empresa</h4>
+                <div id="listaParamEmpresas" style="display: flex; flex-direction: column; gap: 10px;"></div>
+            </div>
+
+            <div style="border-top: 1px solid rgba(255,255,255,0.08); padding-top: 18px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                    <h4 style="color: #fff; font-size: 0.95rem;">2. Modelos de E-mail por Dias de Atraso</h4>
+                    <button type="button" class="btn btn-primary btn-sm" id="btnNovaRegraCobranca">+ Nova Regra</button>
+                </div>
+                <p style="font-size: 0.76rem; color: var(--text-muted); margin-bottom: 12px;">
+                    Variáveis disponíveis: <code>{{contrato}}</code>, <code>{{nf}}</code>, <code>{{vencimento}}</code>, <code>{{valor}}</code>, <code>{{dias_atraso}}</code>, <code>{{empresa}}</code>
+                </p>
+                <div id="listaRegrasCobranca" style="display: flex; flex-direction: column; gap: 12px;"></div>
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 22px;">
+                <button type="button" class="btn btn-secondary btn-cancelar-modal">Fechar</button>
+                <button type="button" class="btn btn-primary" id="btnSalvarParametrosCobranca">Salvar Parametrização</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Cobrar (Preview HTML + Copiar / Abrir E-mail) -->
+    <div id="modalCobrarEmail" class="modal-overlay" style="display: none;">
+        <div class="modal-card" style="max-width: 760px;">
+            <div class="modal-header">
+                <h3 style="color: #fff; font-size: 1.15rem; font-weight: 700;">📩 Cobrança por E-mail</h3>
+                <button type="button" class="modal-close">&times;</button>
+            </div>
+
+            <div class="form-grid" style="margin-bottom: 14px;">
+                <div class="form-group">
+                    <label class="form-label" for="cobrarPara">Para (E-mail do Contrato):</label>
+                    <input type="email" id="cobrarPara" class="form-input" placeholder="financeiro@cliente.com.br">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="cobrarAssunto">Assunto:</label>
+                    <input type="text" id="cobrarAssunto" class="form-input">
+                </div>
+            </div>
+
+            <div style="margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center;">
+                <span class="form-label" style="margin: 0;">Pré-visualização do E-mail (HTML):</span>
+                <span id="cobrarRegraInfo" style="font-size: 0.75rem; color: #fbbf24;"></span>
+            </div>
+            <div id="cobrarPreviewHtml" style="background: #1e293b; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 14px; max-height: 420px; overflow-y: auto;"></div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; flex-wrap: wrap;">
+                <button type="button" class="btn btn-secondary btn-cancelar-modal">Fechar</button>
+                <button type="button" class="btn btn-secondary" id="btnCopiarHtmlCobranca">📋 Copiar HTML</button>
+                <a href="#" id="btnAbrirMailtoCobranca" class="btn btn-primary" style="text-decoration: none;">📧 Abrir no E-mail</a>
+            </div>
         </div>
     </div>
 

@@ -1843,6 +1843,8 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
 
         document.getElementById('contratoPeriodicidade').value = c.billing_frequency || 'monthly';
         document.getElementById('contratoComissao').checked = !!c.commission_eligible;
+        const inpEmail = document.getElementById('contratoEmail');
+        if (inpEmail) inpEmail.value = c.billing_email || '';
 
         document.getElementById('btnExcluirContratoModal').style.display = 'inline-flex';
         abrirModal(modalContrato);
@@ -2230,6 +2232,7 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
                 reference_value: window.BpoMoney.toDecimalString(valorBaseCents),
                 billing_frequency: periodicidade,
                 commission_eligible: elegivelComissao,
+                billing_email: (document.getElementById('contratoEmail')?.value || '').trim() || null,
                 status: 'active'
             };
 

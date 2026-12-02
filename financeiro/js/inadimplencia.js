@@ -928,8 +928,8 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
                             <button class="btn btn-secondary btn-sm" onclick="window.abrirModalEditarInadimplencia('${p.origem}', '${p.id}')" style="padding: 4px 8px; font-size: 0.78rem;">
                                 ✏️ Editar
                             </button>
-                            <button class="btn btn-secondary btn-sm" disabled style="padding: 4px 8px; font-size: 0.78rem; opacity: 0.55; cursor: not-allowed; margin-left: 4px;" title="Integração de régua de cobrança em breve">
-                                📩 Cobrar <span style="font-size: 0.65rem; background: rgba(255,255,255,0.1); padding: 1px 4px; border-radius: 3px;">Em breve</span>
+                            <button class="btn btn-primary btn-sm" onclick="window.abrirModalCobrar('${p.origem}', '${p.id}')" style="padding: 4px 10px; font-size: 0.78rem; margin-left: 4px;" title="Gerar e-mail de cobrança">
+                                📩 Cobrar
                             </button>
                         </td>
                     </tr>
@@ -1278,11 +1278,33 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
             btnExcluir.addEventListener('click', excluirPendenciaManualClick);
         }
 
+        // Botão Parametrização de Cobrança
+        const btnParametrosCobranca = document.getElementById('btnParametrosCobranca');
+        if (btnParametrosCobranca) {
+            btnParametrosCobranca.addEventListener('click', abrirModalParametrosCobranca);
+        }
+        const btnNovaRegra = document.getElementById('btnNovaRegraCobranca');
+        if (btnNovaRegra) {
+            btnNovaRegra.addEventListener('click', () => adicionarRegraCobrancaUI());
+        }
+        const btnSalvarParam = document.getElementById('btnSalvarParametrosCobranca');
+        if (btnSalvarParam) {
+            btnSalvarParam.addEventListener('click', salvarParametrosCobranca);
+        }
+        const btnCopiarHtml = document.getElementById('btnCopiarHtmlCobranca');
+        if (btnCopiarHtml) {
+            btnCopiarHtml.addEventListener('click', copiarHtmlCobranca);
+        }
+
         // Fechamento de Modais
         document.querySelectorAll('.modal-close, .btn-cancelar-modal').forEach(btn => {
             btn.addEventListener('click', () => {
                 if (modalPendenciaManual) modalPendenciaManual.style.display = 'none';
                 if (modalEditarInadimplencia) modalEditarInadimplencia.style.display = 'none';
+                const mp = document.getElementById('modalParametrosCobranca');
+                const mc = document.getElementById('modalCobrarEmail');
+                if (mp) mp.style.display = 'none';
+                if (mc) mc.style.display = 'none';
             });
         });
 
@@ -1306,3 +1328,296 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
     };
 
 })();
+
+// ============================================================================
+// MÓDULO DE COBRANÇA: PARAMETRIZAÇÃO E GERAÇÃO DE E-MAIL HTML
+// ============================================================================
+let regrasCobrancaCache = [];
+let htmlCobrancaAtual = '';
+
+async function carregarRegrasCobranca() {
+    try {
+        const res = await window.BpoSupabase.request('collection_email_rules?order=days_overdue.asc', { method: 'GET' });
+        regrasCobrancaCache = Array.isArray(res) ? res : [];
+    } catch (e) {
+        console.warn('Regras de cobrança ainda não disponíveis:', e.message);
+        regrasCobrancaCache = [];
+    }
+    return regrasCobrancaCache;
+}
+
+function corPadraoEmpresa(nome) {
+    const n = (nome || '').toLowerCase();
+    if (n.includes('mar')) return '#f58220';
+    if (n.includes('dzm') || n.includes('d.z.m')) return '#7c3aed';
+    if (n.includes('ybox')) return '#eab308';
+    return '#f58220';
+}
+
+async function abrirModalParametrosCobranca() {
+    const modal = document.getElementById('modalParametrosCobranca');
+    if (!modal) return;
+
+    // 1. Empresas (Cor e Logo)
+    const listaEmp = document.getElementById('listaParamEmpresas');
+    listaEmp.innerHTML = empresas.map(emp => {
+        const cor = emp.collection_color || corPadraoEmpresa(emp.name);
+        const logo = emp.logo_url || '';
+        return `
+            <div class="param-empresa-item" data-id="${emp.id}" style="display: grid; grid-template-columns: 1.4fr auto 1.6fr auto; gap: 10px; align-items: center; background: rgba(255,255,255,0.03); padding: 10px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.08);">
+                <div style="font-weight: 600; color: #fff; font-size: 0.88rem;">${emp.name}</div>
+                <div style="display: flex; align-items: center; gap: 6px;">
+                    <label style="font-size: 0.75rem; color: var(--text-muted);">Cor:</label>
+                    <input type="color" class="param-emp-cor" value="${cor}" style="width: 36px; height: 28px; border: none; background: none; cursor: pointer;">
+                </div>
+                <input type="text" class="form-input param-emp-logo" value="${logo.replace(/"/g, '&quot;')}" placeholder="URL da logo ou anexe ao lado" style="font-size: 0.78rem; padding: 6px 8px;">
+                <label class="btn btn-secondary btn-sm" style="cursor: pointer; margin: 0; font-size: 0.75rem;">
+                    📎 Anexar
+                    <input type="file" accept="image/*" style="display: none;" onchange="window.lerLogoArquivo(this)">
+                </label>
+            </div>
+        `;
+    }).join('');
+
+    // 2. Regras por dias de atraso
+    await carregarRegrasCobranca();
+    const listaRegras = document.getElementById('listaRegrasCobranca');
+    listaRegras.innerHTML = '';
+    if (regrasCobrancaCache.length === 0) {
+        adicionarRegraCobrancaUI({ days_overdue: 1, subject_template: 'Lembrete de Vencimento – {{contrato}} (NF {{nf}})', body_template: 'Prezados,\n\nIdentificamos que a fatura abaixo encontra-se vencida há {{dias_atraso}} dia(s).\n\nGentileza acusar o recebimento.' });
+    } else {
+        regrasCobrancaCache.forEach(r => adicionarRegraCobrancaUI(r));
+    }
+
+    modal.style.display = 'flex';
+}
+
+window.lerLogoArquivo = function(input) {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        const row = input.closest('.param-empresa-item');
+        const inpLogo = row ? row.querySelector('.param-emp-logo') : null;
+        if (inpLogo) inpLogo.value = e.target.result;
+    };
+    reader.readAsDataURL(file);
+};
+
+function adicionarRegraCobrancaUI(regra = {}) {
+    const lista = document.getElementById('listaRegrasCobranca');
+    const div = document.createElement('div');
+    div.className = 'regra-cobranca-item';
+    div.style.cssText = 'background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 12px;';
+    div.innerHTML = `
+        <div style="display: grid; grid-template-columns: 140px 1fr auto; gap: 10px; align-items: center; margin-bottom: 8px;">
+            <div>
+                <label class="form-label" style="margin-bottom: 3px;">Dias de atraso</label>
+                <input type="number" min="1" class="form-input regra-dias" value="${regra.days_overdue || ''}" placeholder="Ex: 5">
+            </div>
+            <div>
+                <label class="form-label" style="margin-bottom: 3px;">Assunto do E-mail</label>
+                <input type="text" class="form-input regra-assunto" value="${(regra.subject_template || '').replace(/"/g, '&quot;')}" placeholder="Ex: Cobrança – {{contrato}} (NF {{nf}})">
+            </div>
+            <button type="button" class="btn btn-danger btn-sm" onclick="this.closest('.regra-cobranca-item').remove()" style="margin-top: 18px;">🗑️</button>
+        </div>
+        <div>
+            <label class="form-label" style="margin-bottom: 3px;">Texto do E-mail</label>
+            <textarea class="form-input regra-corpo" rows="4" placeholder="Digite o texto para essa quantidade de dias em atraso...">${regra.body_template || ''}</textarea>
+        </div>
+    `;
+    lista.appendChild(div);
+}
+
+async function salvarParametrosCobranca() {
+    const btn = document.getElementById('btnSalvarParametrosCobranca');
+    btn.disabled = true;
+    btn.textContent = 'Salvando...';
+
+    try {
+        // 1. Atualiza cor e logo de cada empresa
+        const empRows = document.querySelectorAll('.param-empresa-item');
+        for (const row of empRows) {
+            const id = row.dataset.id;
+            const cor = row.querySelector('.param-emp-cor').value;
+            const logo = row.querySelector('.param-emp-logo').value.trim() || null;
+            await window.BpoSupabase.request(`companies?id=eq.${id}`, {
+                method: 'PATCH',
+                body: JSON.stringify({ collection_color: cor, logo_url: logo })
+            });
+            const empObj = empresas.find(e => String(e.id) === String(id));
+            if (empObj) {
+                empObj.collection_color = cor;
+                empObj.logo_url = logo;
+            }
+        }
+
+        // 2. Recria regras de cobrança
+        const regrasRows = document.querySelectorAll('.regra-cobranca-item');
+        const novasRegras = [];
+        for (const row of regrasRows) {
+            const dias = parseInt(row.querySelector('.regra-dias').value, 10);
+            const assunto = row.querySelector('.regra-assunto').value.trim();
+            const corpo = row.querySelector('.regra-corpo').value.trim();
+            if (!isNaN(dias) && dias >= 1 && corpo) {
+                novasRegras.push({ days_overdue: dias, subject_template: assunto || null, body_template: corpo });
+            }
+        }
+
+        // Limpa e insere (upsert por days_overdue)
+        await window.BpoSupabase.request('collection_email_rules?days_overdue=gte.0', { method: 'DELETE' });
+        if (novasRegras.length > 0) {
+            await window.BpoSupabase.request('collection_email_rules', {
+                method: 'POST',
+                headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
+                body: JSON.stringify(novasRegras)
+            });
+        }
+
+        regrasCobrancaCache = novasRegras.sort((a, b) => a.days_overdue - b.days_overdue);
+        document.getElementById('modalParametrosCobranca').style.display = 'none';
+        alert('Parametrização salva com sucesso!');
+    } catch (err) {
+        alert('Erro ao salvar parametrização: ' + err.message);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Salvar Parametrização';
+    }
+}
+
+function aplicarPlaceholders(texto, dados) {
+    return (texto || '')
+        .replace(/\{\{contrato\}\}/gi, dados.contrato)
+        .replace(/\{\{nf\}\}/gi, dados.nf)
+        .replace(/\{\{vencimento\}\}/gi, dados.vencimento)
+        .replace(/\{\{valor\}\}/gi, dados.valor)
+        .replace(/\{\{dias_atraso\}\}/gi, String(dados.diasAtraso))
+        .replace(/\{\{empresa\}\}/gi, dados.empresa);
+}
+
+function gerarHtmlEmailCobranca({ cor, logoUrl, empresaNome, titulo, corpoTexto, contratoNome, nfNumero, valorFormatado }) {
+    const corpoHtml = corpoTexto
+        .split('\n')
+        .map(l => l.trim() ? `<p style="margin: 0 0 10px 0; color: #e5e7eb; font-size: 14px; line-height: 1.55;">${l.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>` : '<br>')
+        .join('');
+
+    const logoHtml = logoUrl
+        ? `<img src="${logoUrl}" alt="${empresaNome}" style="max-height: 44px; max-width: 180px; display: block;">`
+        : `<span style="color: #ffffff; font-weight: 800; font-size: 18px; letter-spacing: 0.5px;">${empresaNome}</span>`;
+
+    return `
+<div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 660px; margin: 0 auto; border: 2px solid ${cor}; border-radius: 10px; overflow: hidden; background-color: #333333;">
+  <div style="background-color: ${cor}; padding: 18px 28px;">
+    ${logoHtml}
+  </div>
+  <div style="padding: 28px; background-color: #333333; color: #e5e7eb;">
+    <h2 style="margin: 0 0 18px 0; color: ${cor}; font-size: 20px; font-weight: 700;">${titulo}</h2>
+    ${corpoHtml}
+    <table style="width: 100%; border-collapse: collapse; margin: 22px 0; border-radius: 8px; overflow: hidden;">
+      <thead>
+        <tr style="background-color: ${cor}; color: #111827;">
+          <th style="padding: 12px 14px; text-align: left; font-size: 13px; font-weight: 700;">Contrato de Prestação de Serviços</th>
+          <th style="padding: 12px 14px; text-align: left; font-size: 13px; font-weight: 700;">NFS-e</th>
+          <th style="padding: 12px 14px; text-align: left; font-size: 13px; font-weight: 700;">R$</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr style="background-color: #3f3f3f; color: #f3f4f6;">
+          <td style="padding: 12px 14px; font-size: 13px;">${contratoNome}</td>
+          <td style="padding: 12px 14px; font-size: 13px;">${nfNumero}</td>
+          <td style="padding: 12px 14px; font-size: 13px; font-weight: 700;">${valorFormatado}</td>
+        </tr>
+      </tbody>
+    </table>
+    <p style="margin: 16px 0 0 0; color: #e5e7eb; font-size: 14px;">Gentileza acusar o recebimento.</p>
+  </div>
+</div>`.trim();
+}
+
+window.abrirModalCobrar = async function(origem, id) {
+    const item = [...pendenciasFaturamento, ...pendenciasManuais].find(
+        p => p.origem === origem && String(p.id) === String(id)
+    );
+    if (!item) return;
+
+    await carregarRegrasCobranca();
+
+    const emp = empresas.find(e => String(e.id) === String(item.company_id)) || {};
+    const cor = emp.collection_color || corPadraoEmpresa(emp.name);
+    const logoUrl = emp.logo_url || '';
+
+    // Busca e-mail do contrato se houver contract_id
+    let emailContrato = '';
+    if (item.contract_id) {
+        const ctr = contratos.find(c => String(c.id) === String(item.contract_id));
+        if (ctr && ctr.billing_email) emailContrato = ctr.billing_email;
+    }
+
+    const diasAtraso = item.dias_atraso || 1;
+    // Seleciona regra exata para os dias de atraso ou a maior regra <= diasAtraso
+    let regra = regrasCobrancaCache.find(r => r.days_overdue === diasAtraso);
+    if (!regra && regrasCobrancaCache.length > 0) {
+        const elegiveis = regrasCobrancaCache.filter(r => r.days_overdue <= diasAtraso);
+        regra = elegiveis.length > 0 ? elegiveis[elegiveis.length - 1] : regrasCobrancaCache[0];
+    }
+
+    const dadosTpl = {
+        contrato: item.contrato_nome || '-',
+        nf: item.nf_numero || '-',
+        vencimento: formatarDataBR(item.due_date),
+        valor: window.BpoMoney.formatBRL(item.valor_total_cents),
+        diasAtraso,
+        empresa: emp.name || ''
+    };
+
+    const assunto = regra && regra.subject_template
+        ? aplicarPlaceholders(regra.subject_template, dadosTpl)
+        : `Cobrança – ${dadosTpl.contrato} (NF ${dadosTpl.nf})`;
+
+    const corpoTexto = regra && regra.body_template
+        ? aplicarPlaceholders(regra.body_template, dadosTpl)
+        : `Prezados,\n\nIdentificamos que a fatura abaixo encontra-se vencida há ${diasAtraso} dia(s) (vencimento em ${dadosTpl.vencimento}).`;
+
+    htmlCobrancaAtual = gerarHtmlEmailCobranca({
+        cor,
+        logoUrl,
+        empresaNome: emp.name || 'Empresa',
+        titulo: `Faturamento – ${dadosTpl.contrato}`,
+        corpoTexto,
+        contratoNome: dadosTpl.contrato,
+        nfNumero: dadosTpl.nf,
+        valorFormatado: dadosTpl.valor
+    });
+
+    document.getElementById('cobrarPara').value = emailContrato;
+    document.getElementById('cobrarAssunto').value = assunto;
+    document.getElementById('cobrarRegraInfo').textContent = regra
+        ? `Regra aplicada: ${regra.days_overdue} dia(s) de atraso`
+        : 'Modelo padrão (sem regra cadastrada)';
+    document.getElementById('cobrarPreviewHtml').innerHTML = htmlCobrancaAtual;
+
+    const atualizarMailto = () => {
+        const para = document.getElementById('cobrarPara').value.trim();
+        const subj = document.getElementById('cobrarAssunto').value.trim();
+        const bodyPlain = `${corpoTexto}\n\nContrato: ${dadosTpl.contrato} | NF: ${dadosTpl.nf} | Vencimento: ${dadosTpl.vencimento} | Valor: ${dadosTpl.valor}\n\nGentileza acusar o recebimento.`;
+        document.getElementById('btnAbrirMailtoCobranca').href =
+            `mailto:${encodeURIComponent(para)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(bodyPlain)}`;
+    };
+    atualizarMailto();
+    document.getElementById('cobrarPara').oninput = atualizarMailto;
+    document.getElementById('cobrarAssunto').oninput = atualizarMailto;
+
+    document.getElementById('modalCobrarEmail').style.display = 'flex';
+};
+
+async function copiarHtmlCobranca() {
+    try {
+        await navigator.clipboard.writeText(htmlCobrancaAtual);
+        const btn = document.getElementById('btnCopiarHtmlCobranca');
+        const orig = btn.textContent;
+        btn.textContent = '✅ HTML Copiado!';
+        setTimeout(() => { btn.textContent = orig; }, 2000);
+    } catch {
+        alert('Não foi possível copiar automaticamente.');
+    }
+}
