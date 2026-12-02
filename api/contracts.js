@@ -69,7 +69,8 @@ async function getToken(force = false) {
   }, payload);
 
   if (res.status !== 200 || !res.data?.result?.accessToken) {
-    throw new Error(`Auth Auvo falhou: HTTP ${res.status}`);
+    const detalhe = res.data?.result?.message || res.data?.message || (res.raw ? res.raw.slice(0, 200) : 'Sem resposta válida');
+    throw new Error(`Auth Auvo falhou: HTTP ${res.status} - ${detalhe}`);
   }
   tokenCache.token = res.data.result.accessToken;
   tokenCache.expiration = res.data.result.expiration
