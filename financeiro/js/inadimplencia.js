@@ -1493,7 +1493,7 @@ function aplicarPlaceholders(texto, dados) {
         .replace(/\{\{empresa\}\}/gi, dados.empresa);
 }
 
-function gerarHtmlEmailCobranca({ cor, logoUrl, empresaNome, titulo, corpoTexto, contratoNome, nfNumero, valorFormatado }) {
+function gerarHtmlEmailCobranca({ cor, logoUrl, empresaNome, titulo, corpoTexto, contratoNome, labelDocumento, nfNumero, valorFormatado }) {
     const corpoHtml = corpoTexto
         .split('\n')
         .map(l => l.trim() ? `<p style="margin: 0 0 10px 0; color: #e5e7eb; font-size: 14px; line-height: 1.55;">${l.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>` : '<br>')
@@ -1515,7 +1515,7 @@ function gerarHtmlEmailCobranca({ cor, logoUrl, empresaNome, titulo, corpoTexto,
       <thead>
         <tr style="background-color: ${cor}; color: #111827;">
           <th style="padding: 12px 14px; text-align: left; font-size: 13px; font-weight: 700;">Contrato de Prestação de Serviços</th>
-          <th style="padding: 12px 14px; text-align: left; font-size: 13px; font-weight: 700;">NFS-e</th>
+          <th style="padding: 12px 14px; text-align: left; font-size: 13px; font-weight: 700;">${labelDocumento || 'NFS-e'}</th>
           <th style="padding: 12px 14px; text-align: left; font-size: 13px; font-weight: 700;">R$</th>
         </tr>
       </thead>
@@ -1559,18 +1559,27 @@ window.abrirModalCobrar = async function(origem, id) {
         regra = elegiveis.length > 0 ? elegiveis[elegiveis.length - 1] : regrasCobrancaCache[0];
     }
 
+    const isLocacao = item.origem === 'locacao' ||
+        (ctr && (ctr.contract_type === 'rental' || (ctr.name || '').toLowerCase().includes('loca'))) ||
+        (item.contrato_nome || '').toLowerCase().includes('loca') ||
+        (item.doc_type || '').toLowerCase() === 'fatura';
+    const labelDocumento = isLocacao ? 'Fatura' : 'NFS-e';
+
     const dadosTpl = {
         contrato: item.contrato_nome || '-',
-        nf: item.nf_numero || '-',
+        nf: item.numero_documento || item.document_number || '-',
         vencimento: formatarDataBR(item.due_date),
         valor: window.BpoMoney.formatBRL(item.valor_total_cents),
         diasAtraso,
         empresa: emp.name || ''
     };
 
-    const assunto = regra && regra.subject_template
+    let assunto = regra && regra.subject_template
         ? aplicarPlaceholders(regra.subject_template, dadosTpl)
-        : `Cobrança – ${dadosTpl.contrato} (NF ${dadosTpl.nf})`;
+        : `Cobrança – ${dadosTpl.contrato} (${labelDocumento} ${dadosTpl.nf})`;
+    if (isLocacao) {
+        assunto = assunto.replace(/\bNFS-e\b/gi, 'Fatura').replace(/\bNF\b/g, 'Fatura');
+    }
 
     const corpoTexto = regra && regra.body_template
         ? aplicarPlaceholders(regra.body_template, dadosTpl)
@@ -1583,6 +1592,7 @@ window.abrirModalCobrar = async function(origem, id) {
         titulo: `Faturamento – ${dadosTpl.contrato}`,
         corpoTexto,
         contratoNome: dadosTpl.contrato,
+        labelDocumento,
         nfNumero: dadosTpl.nf,
         valorFormatado: dadosTpl.valor
     });
