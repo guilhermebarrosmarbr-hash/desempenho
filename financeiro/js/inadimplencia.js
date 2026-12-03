@@ -1546,8 +1546,8 @@ window.abrirModalCobrar = async function(origem, id) {
 
     // Busca e-mail do contrato se houver contract_id
     let emailContrato = '';
-    if (item.contract_id) {
-        const ctr = contratos.find(c => String(c.id) === String(item.contract_id));
+    if (item.contract_id && contratosMap.has(String(item.contract_id))) {
+        const ctr = contratosMap.get(String(item.contract_id));
         if (ctr && ctr.billing_email) emailContrato = ctr.billing_email;
     }
 
