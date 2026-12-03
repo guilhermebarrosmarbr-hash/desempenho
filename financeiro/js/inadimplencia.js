@@ -1533,7 +1533,7 @@ function gerarHtmlEmailCobranca({ cor, logoUrl, empresaNome, titulo, corpoTexto,
 }
 
 window.abrirModalCobrar = async function(origem, id) {
-    const item = [...pendenciasFaturamento, ...pendenciasManuais].find(
+    const item = (todasPendencias || []).find(
         p => p.origem === origem && String(p.id) === String(id)
     );
     if (!item) return;
