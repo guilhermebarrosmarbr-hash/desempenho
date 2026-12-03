@@ -1327,8 +1327,6 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
         calcularValorLiquidoImpostosDoc
     };
 
-})();
-
 // ============================================================================
 // MÓDULO DE COBRANÇA: PARAMETRIZAÇÃO E GERAÇÃO DE E-MAIL HTML
 // ============================================================================
@@ -1621,3 +1619,5 @@ async function copiarHtmlCobranca() {
         alert('Não foi possível copiar automaticamente.');
     }
 }
+
+})();
