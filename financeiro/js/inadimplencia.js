@@ -1620,14 +1620,28 @@ window.abrirModalCobrar = async function(origem, id) {
 };
 
 async function copiarHtmlCobranca() {
+    const btn = document.getElementById('btnCopiarHtmlCobranca');
+    const orig = btn.textContent;
     try {
-        await navigator.clipboard.writeText(htmlCobrancaAtual);
-        const btn = document.getElementById('btnCopiarHtmlCobranca');
-        const orig = btn.textContent;
-        btn.textContent = '✅ HTML Copiado!';
-        setTimeout(() => { btn.textContent = orig; }, 2000);
+        if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+            const htmlBlob = new Blob([htmlCobrancaAtual], { type: 'text/html' });
+            const textBlob = new Blob([document.getElementById('cobrarPreviewHtml')?.innerText || ''], { type: 'text/plain' });
+            await navigator.clipboard.write([
+                new ClipboardItem({ 'text/html': htmlBlob, 'text/plain': textBlob })
+            ]);
+        } else {
+            await navigator.clipboard.writeText(htmlCobrancaAtual);
+        }
+        btn.textContent = '✅ Visual Copiado! Cole no Outlook (Ctrl+V)';
+        setTimeout(() => { btn.textContent = orig; }, 3000);
     } catch {
-        alert('Não foi possível copiar automaticamente.');
+        try {
+            await navigator.clipboard.writeText(htmlCobrancaAtual);
+            btn.textContent = '✅ HTML Copiado!';
+            setTimeout(() => { btn.textContent = orig; }, 2000);
+        } catch {
+            alert('Não foi possível copiar automaticamente.');
+        }
     }
 }
 
