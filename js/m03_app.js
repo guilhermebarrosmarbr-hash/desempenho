@@ -1005,7 +1005,7 @@
       // Monta folha completa no padrão visual da imagem
       const reportDiv = document.createElement('div');
       reportDiv.id = 'reportPdfTemp';
-      reportDiv.style.cssText = 'position: fixed; left: 0; top: 0; z-index: 99999; width: 780px; background: #ffffff; padding: 32px 36px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; box-sizing: border-box;';
+      reportDiv.style.cssText = 'width: 780px; background: #ffffff; padding: 32px 36px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; box-sizing: border-box;';
 
       reportDiv.innerHTML = `
         <div style="margin-bottom: 24px;">
@@ -1107,8 +1107,6 @@
         </div>
       `;
 
-      document.body.appendChild(reportDiv);
-
       const opt = {
         margin: [5, 5, 5, 5],
         filename: `Relatorio_Medicao_${this.competencia}_${tec.nome.replace(/\s+/g, '_')}.pdf`,
@@ -1118,13 +1116,11 @@
       };
 
       if (window.html2pdf) {
-        window.html2pdf().set(opt).from(reportDiv).save().then(() => {
-          document.body.removeChild(reportDiv);
-        }).catch(err => {
+        window.html2pdf().set(opt).from(reportDiv.outerHTML).save().catch(err => {
           console.error(err);
-          document.body.removeChild(reportDiv);
         });
       } else {
+        document.body.appendChild(reportDiv);
         window.print();
         document.body.removeChild(reportDiv);
       }
