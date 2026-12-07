@@ -435,12 +435,13 @@
         if (!row || row.length === 0) return;
         const col0 = Formatter.normalizeStr(row[0] || '');
         const col1 = Formatter.normalizeStr(row[1] || '');
+        const shifted = !col0 && !!col1;
         const label = col0 || col1;
 
-        const valCol1 = row[1];
-        const valCol2 = row[2];
-        const valCol3 = row[3];
-        const valCol4 = row[4];
+        const valCol1 = shifted ? row[2] : row[1];
+        const valCol2 = shifted ? row[3] : row[2];
+        const valCol3 = shifted ? row[4] : row[3];
+        const valCol4 = shifted ? row[5] : row[4];
 
         if (label.includes('EQUIPAMENTOS ATIVOS')) {
           q.equipamentosAtivos.planejado = this.parseCellNumber(valCol1 || valCol2 || valCol3);
