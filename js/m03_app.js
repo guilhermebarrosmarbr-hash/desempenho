@@ -1005,7 +1005,7 @@
       // Monta folha completa no padrão visual da imagem
       const reportDiv = document.createElement('div');
       reportDiv.id = 'reportPdfTemp';
-      reportDiv.style.cssText = 'position: absolute; left: -9999px; top: 0; width: 780px; background: #ffffff; padding: 32px 36px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; box-sizing: border-box;';
+      reportDiv.style.cssText = 'position: fixed; left: 0; top: 0; z-index: 99999; width: 780px; background: #ffffff; padding: 32px 36px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; box-sizing: border-box;';
 
       reportDiv.innerHTML = `
         <div style="margin-bottom: 24px;">
@@ -1113,7 +1113,7 @@
         margin: [5, 5, 5, 5],
         filename: `Relatorio_Medicao_${this.competencia}_${tec.nome.replace(/\s+/g, '_')}.pdf`,
         image: { type: 'jpeg', quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true },
+        html2canvas: { scale: 2, useCORS: true, scrollX: 0, scrollY: 0 },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
       };
 
