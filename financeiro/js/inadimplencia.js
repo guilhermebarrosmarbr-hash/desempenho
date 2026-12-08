@@ -876,7 +876,7 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
             let totalLiquidoCents = 0n;
             let temLiquidoIncompleto = false;
 
-            const linhasHtml = itensEmpresa.map(p => {
+            const linhasHtml = itensEmpresa.map((p, _idx, arr) => {
                 totalBrutoCents += p.valor_total_cents;
                 totalImpostosCents += (p.imposto_cents || 0n);
                 if (p.valor_liquido_cents !== null && p.valor_liquido_cents !== undefined) {
@@ -933,7 +933,7 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
                             </button>
                             ${(() => {
                                 const chaveCli = String(p.contract_id || p.contrato_nome || '').trim();
-                                const qtdCli = listaEmpresa.filter(x => String(x.contract_id || x.contrato_nome || '').trim() === chaveCli).length;
+                                const qtdCli = arr.filter(x => String(x.contract_id || x.contrato_nome || '').trim() === chaveCli).length;
                                 if (qtdCli > 1) {
                                     const chaveEsc = chaveCli.replace(/'/g, "\\'");
                                     return `<button class="btn btn-warning btn-sm" onclick="window.abrirModalCobrarTodas('${p.company_id}', '${chaveEsc}')" style="padding: 4px 8px; font-size: 0.75rem; margin-left: 4px; background: #d97706; border-color: #d97706; color: #fff;" title="Cobrar todas as ${qtdCli} pendências em aberto deste cliente">
