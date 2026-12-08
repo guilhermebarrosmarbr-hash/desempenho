@@ -1318,7 +1318,7 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
         return Math.abs(hash).toString(36).padStart(6, '0');
     }
     function exportarPdfComissoesElegiveis() {
-        const tabela = document.getElementById('tabelaDemonstrativoComissoes');
+        const tabela = document.getElementById('tabelaDemonstrativo');
         if (!tabela) {
             alert('Carregue o demonstrativo de comissões antes de emitir o PDF.');
             return;
@@ -1327,18 +1327,19 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
         // Clona a tabela visível e remove linhas cujo contrato NÃO é elegível a comissões
         const emp = empresas.find(e => String(e.id) === String(empresaAtivaId));
         const empNome = emp ? (emp.trade_name || emp.name) : 'Empresa';
-        const compStr = competence || '';
+        const compStr = (document.getElementById('inputCompetencia')?.value) || competence || '';
 
         const clone = tabela.cloneNode(true);
         const tbody = clone.querySelector('tbody');
         let linhasMantidas = 0;
 
         if (tbody) {
-            const elegiveisNomes = new Set(
-                contratos
-                    .filter(c => c.commission_eligible)
-                    .map(c => String(c.name || c.object || '').trim().toLowerCase())
-            );
+            const elegiveisNomes = new Set();
+            contratos.filter(c => c.commission_eligible).forEach(c => {
+                if (c.code) elegiveisNomes.add(String(c.code).trim().toLowerCase());
+                if (c.name) elegiveisNomes.add(String(c.name).trim().toLowerCase());
+                if (c.object) elegiveisNomes.add(String(c.object).trim().toLowerCase());
+            });
 
             Array.from(tbody.querySelectorAll('tr')).forEach(tr => {
                 const primeiraCelula = tr.querySelector('td');
