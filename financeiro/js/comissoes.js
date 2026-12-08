@@ -1361,20 +1361,20 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
         }
 
         const htmlPdf = `
-            <div style="font-family: 'Segoe UI', Arial, sans-serif; padding: 20px; background: #ffffff; color: #0f172a; width: 100%; box-sizing: border-box;">
-                <div style="border-bottom: 2px solid #f59e0b; padding-bottom: 10px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: flex-end;">
+            <div style="font-family: 'Segoe UI', Arial, sans-serif; padding: 10px; background: #ffffff; color: #0f172a; width: 1040px; box-sizing: border-box;">
+                <div style="border-bottom: 2px solid #f59e0b; padding-bottom: 8px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: flex-end;">
                     <div>
-                        <h2 style="margin: 0; font-size: 18px; color: #0f172a;">Relatório de Comissões — Contratos Elegíveis</h2>
-                        <div style="font-size: 12px; color: #475569; margin-top: 4px;">
+                        <h2 style="margin: 0; font-size: 16px; color: #0f172a;">Relatório de Comissões — Contratos Elegíveis</h2>
+                        <div style="font-size: 11px; color: #475569; margin-top: 3px;">
                             Empresa: <strong>${escapeHtml(empNome)}</strong> &bull; Competência: <strong>${escapeHtml(compStr)}</strong>
                         </div>
                     </div>
-                    <div style="font-size: 11px; color: #64748b;">Emitido em ${new Date().toLocaleDateString('pt-BR')}</div>
+                    <div style="font-size: 10px; color: #64748b;">Emitido em ${new Date().toLocaleDateString('pt-BR')}</div>
                 </div>
                 <style>
-                    table { width: 100%; border-collapse: collapse; font-size: 11px; }
-                    th { background: #f59e0b !important; color: #111827 !important; padding: 7px 8px; text-align: left; border: 1px solid #d97706; font-weight: 700; }
-                    td { padding: 6px 8px; border: 1px solid #cbd5e1; color: #0f172a !important; background: #ffffff !important; }
+                    table { width: 100% !important; border-collapse: collapse; font-size: 9px !important; table-layout: auto; }
+                    th { background: #f59e0b !important; color: #111827 !important; padding: 4px 5px !important; text-align: center; border: 1px solid #d97706; font-weight: 700; white-space: nowrap; }
+                    td { padding: 4px 5px !important; border: 1px solid #cbd5e1; color: #0f172a !important; background: #ffffff !important; white-space: nowrap; }
                     tfoot td { background: #fef3c7 !important; font-weight: 700; border-top: 2px solid #f59e0b; }
                 </style>
                 ${clone.outerHTML}
@@ -1382,10 +1382,10 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
         `;
 
         const opt = {
-            margin: [8, 8, 8, 8],
+            margin: [5, 5, 5, 5],
             filename: `Comissoes_Elegiveis_${empNome.replace(/\s+/g, '_')}_${compStr}.pdf`,
             image: { type: 'jpeg', quality: 0.98 },
-            html2canvas: { scale: 2, useCORS: true, scrollX: 0, scrollY: 0 },
+            html2canvas: { scale: 2, useCORS: true, scrollX: 0, scrollY: 0, windowWidth: 1060 },
             jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' }
         };
 
