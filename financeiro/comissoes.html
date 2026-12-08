@@ -158,6 +158,11 @@
                 <input type="month" id="inputCompetencia" class="select-control" style="color-scheme: dark;">
             </div>
 
+            <!-- Botão Emitir PDF (Somente Contratos Elegíveis) -->
+            <button class="btn btn-primary" id="btnEmitirPdfComissoes" style="height: 38px; display: inline-flex; align-items: center; gap: 6px;" title="Emitir PDF apenas com contratos elegíveis a comissões">
+                🖨️ Emitir PDF
+            </button>
+
             <!-- Botão em forma de Engrenagem substituindo o antigo "+ Novo Colaborador" -->
             <button class="btn-gear" id="btnConfiguracoesComissoes" title="Configurações: Regras por Contrato, Colaboradores e Gerenciamento de Contratos">
                 ⚙️
@@ -538,6 +543,7 @@
     <script src="js/money.js?v=20261109_3"></script>
     <script src="js/taxes.js?v=20261109_3"></script>
     <script src="js/commissions.js?v=20261109_3"></script>
-    <script src="js/comissoes.js?v=20261109_3"></script>
+    <script src="../html2pdf.bundle.min.js"></script>
+    <script src="js/comissoes.js?v=20261208_1"></script>
 </body>
 </html>

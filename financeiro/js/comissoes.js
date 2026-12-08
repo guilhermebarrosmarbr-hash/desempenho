@@ -84,6 +84,12 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
             });
         }
 
+        // Botão Emitir PDF (Somente Contratos Elegíveis)
+        const btnPdf = document.getElementById('btnEmitirPdfComissoes');
+        if (btnPdf) {
+            btnPdf.addEventListener('click', exportarPdfComissoesElegiveis);
+        }
+
         // Botão de Engrenagem (Abre Modal de Configurações)
         const btnGear = document.getElementById('btnConfiguracoesComissoes');
         if (btnGear) {
@@ -1310,5 +1316,83 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
             hash |= 0;
         }
         return Math.abs(hash).toString(36).padStart(6, '0');
+    }
+    function exportarPdfComissoesElegiveis() {
+        const tabela = document.getElementById('tabelaDemonstrativoComissoes');
+        if (!tabela) {
+            alert('Carregue o demonstrativo de comissões antes de emitir o PDF.');
+            return;
+        }
+
+        // Clona a tabela visível e remove linhas cujo contrato NÃO é elegível a comissões
+        const emp = empresas.find(e => String(e.id) === String(empresaAtivaId));
+        const empNome = emp ? (emp.trade_name || emp.name) : 'Empresa';
+        const compStr = competence || '';
+
+        const clone = tabela.cloneNode(true);
+        const tbody = clone.querySelector('tbody');
+        let linhasMantidas = 0;
+
+        if (tbody) {
+            const elegiveisNomes = new Set(
+                contratos
+                    .filter(c => c.commission_eligible)
+                    .map(c => String(c.name || c.object || '').trim().toLowerCase())
+            );
+
+            Array.from(tbody.querySelectorAll('tr')).forEach(tr => {
+                const primeiraCelula = tr.querySelector('td');
+                if (!primeiraCelula) return;
+                const nomeContrato = primeiraCelula.textContent.trim().toLowerCase();
+                if (!elegiveisNomes.has(nomeContrato)) {
+                    tr.remove();
+                } else {
+                    linhasMantidas++;
+                }
+            });
+        }
+
+        if (linhasMantidas === 0) {
+            alert('Nenhum contrato elegível a comissões encontrado para este período.');
+            return;
+        }
+
+        const htmlPdf = `
+            <div style="font-family: 'Segoe UI', Arial, sans-serif; padding: 20px; background: #ffffff; color: #0f172a; width: 100%; box-sizing: border-box;">
+                <div style="border-bottom: 2px solid #f59e0b; padding-bottom: 10px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: flex-end;">
+                    <div>
+                        <h2 style="margin: 0; font-size: 18px; color: #0f172a;">Relatório de Comissões — Contratos Elegíveis</h2>
+                        <div style="font-size: 12px; color: #475569; margin-top: 4px;">
+                            Empresa: <strong>${escapeHtml(empNome)}</strong> &bull; Competência: <strong>${escapeHtml(compStr)}</strong>
+                        </div>
+                    </div>
+                    <div style="font-size: 11px; color: #64748b;">Emitido em ${new Date().toLocaleDateString('pt-BR')}</div>
+                </div>
+                <style>
+                    table { width: 100%; border-collapse: collapse; font-size: 11px; }
+                    th { background: #f59e0b !important; color: #111827 !important; padding: 7px 8px; text-align: left; border: 1px solid #d97706; font-weight: 700; }
+                    td { padding: 6px 8px; border: 1px solid #cbd5e1; color: #0f172a !important; background: #ffffff !important; }
+                    tfoot td { background: #fef3c7 !important; font-weight: 700; border-top: 2px solid #f59e0b; }
+                </style>
+                ${clone.outerHTML}
+            </div>
+        `;
+
+        const opt = {
+            margin: [8, 8, 8, 8],
+            filename: `Comissoes_Elegiveis_${empNome.replace(/\s+/g, '_')}_${compStr}.pdf`,
+            image: { type: 'jpeg', quality: 0.98 },
+            html2canvas: { scale: 2, useCORS: true, scrollX: 0, scrollY: 0 },
+            jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' }
+        };
+
+        if (window.html2pdf) {
+            window.html2pdf().set(opt).from(htmlPdf).save().catch(err => {
+                console.error('Erro ao gerar PDF:', err);
+                alert('Erro ao gerar PDF: ' + err.message);
+            });
+        } else {
+            alert('Biblioteca html2pdf não carregada.');
+        }
     }
 })();
