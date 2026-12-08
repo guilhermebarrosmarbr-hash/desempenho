@@ -1327,7 +1327,7 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
         // Clona a tabela visível e remove linhas cujo contrato NÃO é elegível a comissões
         const emp = empresas.find(e => String(e.id) === String(empresaAtivaId));
         const empNome = emp ? (emp.trade_name || emp.name) : 'Empresa';
-        const compStr = (document.getElementById('inputCompetencia')?.value) || competence || '';
+        const compStr = (document.getElementById('inputCompetencia')?.value) || '';
 
         const clone = tabela.cloneNode(true);
         const tbody = clone.querySelector('tbody');
