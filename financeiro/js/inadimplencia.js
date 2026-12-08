@@ -931,6 +931,17 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
                             <button class="btn btn-primary btn-sm" onclick="window.abrirModalCobrar('${p.origem}', '${p.id}')" style="padding: 4px 10px; font-size: 0.78rem; margin-left: 4px;" title="Gerar e-mail de cobrança">
                                 📩 Cobrar
                             </button>
+                            ${(() => {
+                                const chaveCli = String(p.contract_id || p.contrato_nome || '').trim();
+                                const qtdCli = listaEmpresa.filter(x => String(x.contract_id || x.contrato_nome || '').trim() === chaveCli).length;
+                                if (qtdCli > 1) {
+                                    const chaveEsc = chaveCli.replace(/'/g, "\\'");
+                                    return `<button class="btn btn-warning btn-sm" onclick="window.abrirModalCobrarTodas('${p.company_id}', '${chaveEsc}')" style="padding: 4px 8px; font-size: 0.75rem; margin-left: 4px; background: #d97706; border-color: #d97706; color: #fff;" title="Cobrar todas as ${qtdCli} pendências em aberto deste cliente">
+                                        📩 Todas (${qtdCli})
+                                    </button>`;
+                                }
+                                return '';
+                            })()}
                         </td>
                     </tr>
                 `;
@@ -1493,7 +1504,7 @@ function aplicarPlaceholders(texto, dados) {
         .replace(/\{\{empresa\}\}/gi, dados.empresa);
 }
 
-function gerarHtmlEmailCobranca({ cor, logoUrl, empresaNome, titulo, corpoTexto, contratoNome, labelDocumento, nfNumero, valorFormatado }) {
+function gerarHtmlEmailCobranca({ cor, logoUrl, empresaNome, titulo, corpoTexto, contratoNome, labelDocumento, nfNumero, valorFormatado, itens = null, totalFormatado = null }) {
     const corpoHtml = corpoTexto
         .split('\n')
         .map(l => l.trim() ? `<p style="margin: 0 0 10px 0; color: #e5e7eb; font-size: 14px; line-height: 1.55;">${l.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>` : '<br>')
@@ -1502,6 +1513,27 @@ function gerarHtmlEmailCobranca({ cor, logoUrl, empresaNome, titulo, corpoTexto,
     const logoHtml = logoUrl
         ? `<img src="${logoUrl}" alt="${empresaNome}" style="max-height: 44px; max-width: 180px; display: block;">`
         : `<span style="color: #ffffff; font-weight: 800; font-size: 18px; letter-spacing: 0.5px;">${empresaNome}</span>`;
+
+    const listaItens = Array.isArray(itens) && itens.length > 0
+        ? itens
+        : [{ contrato: contratoNome, nf: nfNumero, vencimento: null, valor: valorFormatado }];
+
+    const temVencimento = listaItens.some(i => i.vencimento);
+    const linhasHtml = listaItens.map(i => `
+        <tr style="background-color: #3f3f3f; color: #f3f4f6; border-bottom: 1px solid #4b5563;">
+          <td style="padding: 12px 14px; font-size: 13px;">${i.contrato}</td>
+          <td style="padding: 12px 14px; font-size: 13px;">${i.nf}</td>
+          ${temVencimento ? `<td style="padding: 12px 14px; font-size: 13px;">${i.vencimento || '-'}</td>` : ''}
+          <td style="padding: 12px 14px; font-size: 13px; font-weight: 700;">${i.valor}</td>
+        </tr>
+    `).join('');
+
+    const totalRowHtml = (listaItens.length > 1 && totalFormatado) ? `
+        <tr style="background-color: #262626; color: ${cor};">
+          <td colspan="${temVencimento ? 3 : 2}" style="padding: 12px 14px; font-size: 13px; font-weight: 700; text-align: right;">Total em Aberto:</td>
+          <td style="padding: 12px 14px; font-size: 14px; font-weight: 800;">${totalFormatado}</td>
+        </tr>
+    ` : '';
 
     return `
 <div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 660px; margin: 0 auto; border: 2px solid ${cor}; border-radius: 10px; overflow: hidden; background-color: #333333;">
@@ -1516,21 +1548,127 @@ function gerarHtmlEmailCobranca({ cor, logoUrl, empresaNome, titulo, corpoTexto,
         <tr style="background-color: ${cor}; color: #111827;">
           <th style="padding: 12px 14px; text-align: left; font-size: 13px; font-weight: 700;">Contrato de Prestação de Serviços</th>
           <th style="padding: 12px 14px; text-align: left; font-size: 13px; font-weight: 700;">${labelDocumento || 'NFS-e'}</th>
+          ${temVencimento ? '<th style="padding: 12px 14px; text-align: left; font-size: 13px; font-weight: 700;">Vencimento</th>' : ''}
           <th style="padding: 12px 14px; text-align: left; font-size: 13px; font-weight: 700;">R$</th>
         </tr>
       </thead>
       <tbody>
-        <tr style="background-color: #3f3f3f; color: #f3f4f6;">
-          <td style="padding: 12px 14px; font-size: 13px;">${contratoNome}</td>
-          <td style="padding: 12px 14px; font-size: 13px;">${nfNumero}</td>
-          <td style="padding: 12px 14px; font-size: 13px; font-weight: 700;">${valorFormatado}</td>
-        </tr>
+        ${linhasHtml}
+        ${totalRowHtml}
       </tbody>
     </table>
     <p style="margin: 16px 0 0 0; color: #e5e7eb; font-size: 14px;">Gentileza acusar o recebimento.</p>
   </div>
 </div>`.trim();
 }
+
+window.abrirModalCobrarTodas = async function(companyId, chaveContrato) {
+    const itens = extrairPendenciasInadimplentes().filter(
+        p => String(p.company_id) === String(companyId) &&
+             String(p.contract_id || p.contrato_nome || '').trim() === String(chaveContrato).trim()
+    );
+    if (itens.length === 0) return;
+
+    await carregarRegrasCobranca();
+
+    // Ordena pelo maior atraso para pegar a regra mais severa/aproximada
+    const ordenados = [...itens].sort((a, b) => (b.dias_atraso || 0) - (a.dias_atraso || 0));
+    const maisAtrasado = ordenados[0];
+
+    const emp = empresas.find(e => String(e.id) === String(companyId)) || {};
+    const cor = emp.collection_color || corPadraoEmpresa(emp.name);
+    const logoUrl = emp.logo_url || '';
+
+    let emailContrato = '';
+    let ctr = null;
+    if (maisAtrasado.contract_id && contratosMap.has(String(maisAtrasado.contract_id))) {
+        ctr = contratosMap.get(String(maisAtrasado.contract_id));
+        if (ctr && ctr.billing_email) emailContrato = ctr.billing_email;
+    }
+
+    const maxDiasAtraso = maisAtrasado.dias_atraso || 1;
+    let regra = regrasCobrancaCache.find(r => r.days_overdue === maxDiasAtraso);
+    if (!regra && regrasCobrancaCache.length > 0) {
+        const elegiveis = regrasCobrancaCache.filter(r => r.days_overdue <= maxDiasAtraso);
+        regra = elegiveis.length > 0 ? elegiveis[elegiveis.length - 1] : regrasCobrancaCache[0];
+    }
+
+    const isLocacao = maisAtrasado.origem === 'locacao' ||
+        (ctr && (ctr.contract_type === 'rental' || (ctr.name || '').toLowerCase().includes('loca'))) ||
+        (maisAtrasado.contrato_nome || '').toLowerCase().includes('loca') ||
+        (maisAtrasado.doc_type || '').toLowerCase() === 'fatura';
+    const labelDocumento = isLocacao ? 'Fatura' : 'NFS-e';
+
+    let totalCents = 0n;
+    const listaNfs = [];
+    const itensTabela = itens.map(it => {
+        totalCents += (it.valor_total_cents || 0n);
+        const nfNum = it.numero_documento || it.document_number || '-';
+        if (nfNum !== '-') listaNfs.push(nfNum);
+        return {
+            contrato: it.contrato_nome || '-',
+            nf: nfNum,
+            vencimento: formatarDataBR(it.due_date),
+            valor: window.BpoMoney.formatBRL(it.valor_total_cents)
+        };
+    });
+
+    const totalFormatado = window.BpoMoney.formatBRL(totalCents);
+    const nfsResumo = listaNfs.length > 0 ? listaNfs.join(', ') : '-';
+
+    const dadosTpl = {
+        contrato: maisAtrasado.contrato_nome || '-',
+        nf: nfsResumo,
+        vencimento: formatarDataBR(maisAtrasado.due_date),
+        valor: totalFormatado,
+        diasAtraso: maxDiasAtraso,
+        empresa: emp.name || ''
+    };
+
+    let assunto = regra && regra.subject_template
+        ? aplicarPlaceholders(regra.subject_template, dadosTpl)
+        : `Cobrança Consolidada – ${dadosTpl.contrato} (${itens.length} ${labelDocumento}s)`;
+    if (isLocacao) {
+        assunto = assunto.replace(/\bNFS-e\b/gi, 'Fatura').replace(/\bNF\b/g, 'Fatura');
+    }
+
+    const corpoTexto = regra && regra.body_template
+        ? aplicarPlaceholders(regra.body_template, dadosTpl)
+        : `Prezados,\n\nIdentificamos ${itens.length} faturas em aberto, sendo a mais antiga vencida há ${maxDiasAtraso} dia(s) (${dadosTpl.vencimento}).`;
+
+    htmlCobrancaAtual = gerarHtmlEmailCobranca({
+        cor,
+        logoUrl,
+        empresaNome: emp.name || 'Empresa',
+        titulo: `Faturamento – ${dadosTpl.contrato}`,
+        corpoTexto,
+        contratoNome: dadosTpl.contrato,
+        labelDocumento,
+        itens: itensTabela,
+        totalFormatado
+    });
+
+    document.getElementById('cobrarPara').value = emailContrato;
+    document.getElementById('cobrarAssunto').value = assunto;
+    document.getElementById('cobrarRegraInfo').textContent = regra
+        ? `Regra aplicada (maior atraso: ${maxDiasAtraso}d): ${regra.days_overdue} dia(s)`
+        : `Modelo padrão (maior atraso: ${maxDiasAtraso}d)`;
+    document.getElementById('cobrarPreviewHtml').innerHTML = htmlCobrancaAtual;
+
+    const atualizarMailto = () => {
+        const para = document.getElementById('cobrarPara').value.trim();
+        const subj = document.getElementById('cobrarAssunto').value.trim();
+        const linhasPlain = itensTabela.map(i => `- ${i.contrato} | ${labelDocumento}: ${i.nf} | Vencimento: ${i.vencimento} | Valor: ${i.valor}`).join('\n');
+        const bodyPlain = `${corpoTexto}\n\n${linhasPlain}\nTotal em Aberto: ${totalFormatado}\n\nGentileza acusar o recebimento.`;
+        document.getElementById('btnAbrirMailtoCobranca').href =
+            `mailto:${encodeURIComponent(para)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(bodyPlain)}`;
+    };
+    atualizarMailto();
+    document.getElementById('cobrarPara').oninput = atualizarMailto;
+    document.getElementById('cobrarAssunto').oninput = atualizarMailto;
+
+    document.getElementById('modalCobrarEmail').style.display = 'flex';
+};
 
 window.abrirModalCobrar = async function(origem, id) {
     const item = extrairPendenciasInadimplentes().find(
