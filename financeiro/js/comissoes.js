@@ -1372,10 +1372,10 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
                     <div style="font-size: 9px; color: #64748b;">Emitido em ${new Date().toLocaleDateString('pt-BR')}</div>
                 </div>
                 <style>
-                    table { width: 100% !important; border-collapse: collapse; font-size: 8.5px !important; table-layout: auto; }
-                    th { background: #f59e0b !important; color: #111827 !important; padding: 4px 3px !important; text-align: center; border: 1px solid #d97706; font-weight: 700; white-space: nowrap; }
-                    td { padding: 4px 3px !important; border: 1px solid #cbd5e1; color: #0f172a !important; background: #ffffff !important; white-space: nowrap; }
-                    tfoot td { background: #fef3c7 !important; font-weight: 700; border-top: 2px solid #f59e0b; }
+                    #tabelaDemonstrativo { width: 100% !important; min-width: 0 !important; border-collapse: collapse; font-size: 7.5px !important; table-layout: auto !important; }
+                    #tabelaDemonstrativo th { background: #f59e0b !important; color: #111827 !important; padding: 4px 2px !important; text-align: center !important; border: 1px solid #d97706 !important; font-weight: 700 !important; font-size: 7.5px !important; white-space: normal !important; }
+                    #tabelaDemonstrativo td { padding: 3px 2px !important; border: 1px solid #cbd5e1 !important; color: #0f172a !important; background: #ffffff !important; font-size: 7.5px !important; white-space: nowrap !important; }
+                    #tabelaDemonstrativo tfoot td { background: #fef3c7 !important; font-weight: 700 !important; border-top: 2px solid #f59e0b !important; font-size: 7.5px !important; }
                 </style>
                 ${clone.outerHTML}
             </div>
