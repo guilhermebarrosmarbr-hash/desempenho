@@ -481,7 +481,9 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
                     const reg = regras.find(r => r.collaborator_id === colab.id);
                     if (reg) {
                         const pct = parseFloat(reg.percentage) || 0;
-                        const cNum = (Number(baseElegivelContrato) / 100) * (pct / 100);
+                        const baseRefCents = reg.basis_override === 'gross_invoiced' ? recebidoCents : liquidoCents;
+                        const baseRegra = BigInt(Math.round(Number(baseRefCents) * pctBaseComissionada));
+                        const cNum = (Number(baseRegra) / 100) * (pct / 100);
                         comissoesColabs[colab.id] = BigInt(Math.round(cNum * 100));
                     } else {
                         comissoesColabs[colab.id] = 0n;
