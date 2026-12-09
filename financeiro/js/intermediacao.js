@@ -689,7 +689,6 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
             await window.BpoSupabase.request('intermediation_calculations', {
                 method: 'POST',
                 body: JSON.stringify({
-                    company_id: pag,
                     agreement_id: acordo.id,
                     contract_id: contratoId || null,
                     document_id: null,
