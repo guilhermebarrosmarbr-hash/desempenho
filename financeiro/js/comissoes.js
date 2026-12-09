@@ -966,9 +966,7 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
             role: roleEnriquecida,
             document: cpf,
             email: email,
-            active: (status === 'active'),
-            valid_from: inicioVigencia || '2000-01-01',
-            valid_until: fimVigencia || null
+            active: (status === 'active')
         };
 
         try {
