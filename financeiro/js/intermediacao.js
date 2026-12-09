@@ -345,7 +345,9 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
             const bCents = window.BpoMoney.toCents(r.base_amount);
             const taxaNum = parseFloat(r.rate) || 10.0;
             let aCents;
-            if (bCents > 0n) {
+            if (!r.document_id && r.intermediation_amount) {
+                aCents = window.BpoMoney.toCents(r.intermediation_amount);
+            } else if (bCents > 0n) {
                 const calc = window.BpoCommissionEngine.calcularIntermediacao({
                     baseAmount: bCents,
                     ratePercentage: taxaNum
@@ -390,6 +392,10 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
             `;
             return;
         }
+
+        let totalBaseContratoCents = 0n;
+        let totalLiquidoCents = 0n;
+        let totalRepassarCents = 0n;
 
         listaIntermediacaoBody.innerHTML = repasses.map(r => {
             const statusBadge = r.status === 'paid' 
@@ -438,6 +444,12 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
                 nomeContrato = escapeHtml(window.BpoFiscalUtils ? window.BpoFiscalUtils.limparDescricao(doc.description) : doc.description);
             }
 
+            totalBaseContratoCents += valorBaseContratoCents;
+            totalLiquidoCents += valorLiquidoCents;
+            totalRepassarCents += valorRepassarCents;
+
+            const isManual = !r.document_id || String(r.idempotency_key || '').startsWith('manual_');
+
             return `
                 <tr>
                     <td style="font-weight: 600; color: #fff;">${escapeHtml(r.competence_month)}</td>
@@ -448,23 +460,53 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
                     <td style="color: var(--color-warning); font-weight: 600;">${escapeHtml(r.rate)}%</td>
                     <td style="font-weight: 700; color: #fff;">${window.BpoMoney.formatBRL(valorRepassarCents)}</td>
                     <td>${statusBadge}</td>
-                    <td>
+                    <td style="white-space: nowrap;">
                         ${r.status !== 'paid' ? `
                             <button class="btn btn-secondary btn-sm btn-quitar" data-id="${r.id}" title="Marcar como Liquidado">
                                 Quitar Repasse
                             </button>
                         ` : '<span style="color: var(--color-success); font-size: 0.85rem;">Concluído</span>'}
+                        ${isManual ? `
+                            <button class="btn btn-secondary btn-sm btn-editar-manual" data-id="${r.id}" title="Editar repasse manual" style="margin-left: 4px; padding: 4px 8px;">✏️</button>
+                            <button class="btn btn-danger btn-sm btn-apagar-manual" data-id="${r.id}" title="Apagar repasse manual" style="margin-left: 4px; padding: 4px 8px;">🗑️</button>
+                        ` : ''}
                     </td>
                 </tr>
             `;
         }).join('');
 
+        // Rodapé de totais
+        const tableEl = listaIntermediacaoBody.closest('table');
+        if (tableEl) {
+            let tfoot = tableEl.querySelector('tfoot');
+            if (!tfoot) {
+                tfoot = document.createElement('tfoot');
+                tableEl.appendChild(tfoot);
+            }
+            tfoot.innerHTML = `
+                <tr style="background: rgba(255,255,255,0.06); font-weight: 800; border-top: 2px solid rgba(255,255,255,0.15);">
+                    <td colspan="3" style="text-align: right; color: #fff; padding: 12px 14px;">TOTAL</td>
+                    <td style="color: #fff; padding: 12px 14px;">${window.BpoMoney.formatBRL(totalBaseContratoCents)}</td>
+                    <td style="color: var(--color-success); padding: 12px 14px;">${window.BpoMoney.formatBRL(totalLiquidoCents)}</td>
+                    <td style="color: var(--text-muted); padding: 12px 14px;">—</td>
+                    <td style="color: #fbbf24; padding: 12px 14px;">${window.BpoMoney.formatBRL(totalRepassarCents)}</td>
+                    <td colspan="2"></td>
+                </tr>
+            `;
+        }
+
         if (window.BpoUtils?.makeTableSortable) {
-            window.BpoUtils.makeTableSortable(listaIntermediacaoBody.closest('table'));
+            window.BpoUtils.makeTableSortable(tableEl);
         }
 
         document.querySelectorAll('.btn-quitar').forEach(btn => {
             btn.addEventListener('click', () => window.quitarRepasse(btn.dataset.id));
+        });
+        document.querySelectorAll('.btn-editar-manual').forEach(btn => {
+            btn.addEventListener('click', () => editarRepasseManual(btn.dataset.id));
+        });
+        document.querySelectorAll('.btn-apagar-manual').forEach(btn => {
+            btn.addEventListener('click', () => apagarRepasseManual(btn.dataset.id));
         });
     }
 
@@ -833,4 +875,36 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
             alert('Erro ao quitar repasse: ' + err.message);
         }
     };
+    async function editarRepasseManual(id) {
+        const reg = repasses.find(r => String(r.id) === String(id));
+        if (!reg) return;
+        const novoValorStr = prompt('Novo Valor a Repassar (R$):', window.BpoMoney.toDecimalString(window.BpoMoney.toCents(reg.intermediation_amount)));
+        if (novoValorStr === null) return;
+        const novoValorCents = window.BpoMoney.toCents(novoValorStr);
+        try {
+            await window.BpoSupabase.request(`intermediation_calculations?id=eq.${id}`, {
+                method: 'PATCH',
+                body: JSON.stringify({
+                    intermediation_amount: window.BpoMoney.toDecimalString(novoValorCents)
+                })
+            });
+            await carregarDadosIntermediacao();
+            alert('Repasse manual atualizado com sucesso!');
+        } catch (err) {
+            alert('Erro ao atualizar repasse manual: ' + err.message);
+        }
+    }
+
+    async function apagarRepasseManual(id) {
+        if (!confirm('Deseja realmente apagar este repasse manual?')) return;
+        try {
+            await window.BpoSupabase.request(`intermediation_calculations?id=eq.${id}`, {
+                method: 'DELETE'
+            });
+            await carregarDadosIntermediacao();
+            alert('Repasse manual apagado com sucesso!');
+        } catch (err) {
+            alert('Erro ao apagar repasse manual: ' + err.message);
+        }
+    }
 })();
