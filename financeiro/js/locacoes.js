@@ -696,6 +696,7 @@
                     <th style="padding:10px 10px; text-align:right; border-bottom:2px solid rgba(255,255,255,0.1);">Desconto</th>
                     <th style="padding:10px 10px; text-align:right; border-bottom:2px solid rgba(255,255,255,0.1);">Juros/Multa</th>
                     <th style="padding:10px 10px; text-align:right; border-bottom:2px solid rgba(255,255,255,0.1);">Total de Impostos (DAS)</th>
+                    <th style="padding:10px 10px; text-align:right; border-bottom:2px solid rgba(255,255,255,0.1);">Jurídico</th>
                     <th style="padding:10px 10px; text-align:right; border-bottom:2px solid rgba(255,255,255,0.1);">Honorários</th>
                     <th style="padding:10px 10px; text-align:right; border-bottom:2px solid rgba(255,255,255,0.1); font-weight:700; color:#fff;">Valor Líquido</th>
                     ${sociosCols.map(([id, nome]) =>
@@ -712,7 +713,7 @@
         // =========================================================================
         // 1. TABELA 1: COMPETÊNCIA DE FATURAMENTO
         // =========================================================================
-        let totBruto = 0n, totIptu = 0n, totDesc = 0n, totJuros = 0n, totDas = 0n, totHon = 0n, totLiq = 0n;
+        let totBruto = 0n, totIptu = 0n, totDesc = 0n, totJuros = 0n, totDas = 0n, totJuridico = 0n, totHon = 0n, totLiq = 0n;
         const totSocios = new Map(sociosCols.map(([id]) => [id, 0n]));
         let totRecebidoLiq = 0n;
 
@@ -737,8 +738,8 @@
             const baseHonCents1 = (fat.rawGrossCents || 0n) - (fat.descontoCents || 0n) + (fat.jurosMult || 0n);
             const honCents = admPct > 0 ? window.BpoMoney.applyPercentage(baseHonCents1 > 0n ? baseHonCents1 : 0n, admPct) : 0n;
 
-            // Líquido = Bruto − IPTU − Desconto − DAS − Honorários + Juros/Multa
-            const liqCents = brutoCents - iptuCents - descCents - dasCents - honCents + jurosCents;
+            // Taxa Jurídico (%) — descontada no valor líquido apenas se recebido
+            const juridicoPct = parseFloat(meta.juridico_pct) || 0;
 
             // Vencimento: dataVencimento do faturamento ou dia padrão do contrato
             const dataVenc = fat.dataVencimento ? formatarData(fat.dataVencimento) : (cl.due_day ? `Dia ${cl.due_day}` : '—');
@@ -759,6 +760,13 @@
             // - Se ainda não foi pago: Em Aberto
             const recebidoNoMes = recebido && (mesRec === mesVencimento || mesRec === competenciaAtiva);
             const recebidoForaDoMes = recebido && !recebidoNoMes;
+
+            const juridicoCents = (recebidoNoMes && juridicoPct > 0)
+                ? window.BpoMoney.applyPercentage(baseHonCents1 > 0n ? baseHonCents1 : 0n, juridicoPct)
+                : 0n;
+
+            // Líquido = Bruto − IPTU − Desconto − DAS − Jurídico − Honorários + Juros/Multa
+            const liqCents = brutoCents - iptuCents - descCents - dasCents - juridicoCents - honCents + jurosCents;
 
             let statusBadge = '';
             if (recebidoNoMes) {
@@ -795,14 +803,17 @@
             totDesc  += descCents;
             totJuros += jurosCents;
             totDas   += dasCents;
+            if (recebidoNoMes) totJuridico += juridicoCents;
             if (recebidoNoMes) totHon += honCents;
             totLiq   += liqCents;
             if (recebidoNoMes) totRecebidoLiq += liqCents;
 
             const nomeImovel = imovel ? escapeHtml(imovel.name) : `Imóvel (${cl.property_id.slice(0,8)})`;
+            const docNumTxt = escapeHtml(fat.docNumber || '—');
             const rowBg = recebidoNoMes ? '' : (recebidoForaDoMes ? 'background:rgba(234,179,8,0.04);' : 'background:rgba(239,68,68,0.04);');
 
             return `<tr style="border-bottom:1px solid rgba(255,255,255,0.05); ${rowBg}" onmouseover="this.style.background='rgba(255,255,255,0.03)'" onmouseout="this.style.background='${recebidoNoMes ? '' : (recebidoForaDoMes ? 'rgba(234,179,8,0.04)' : 'rgba(239,68,68,0.04)')}'">
+                <td style="padding:9px 10px; text-align:center; color:#9ca3af; font-size:0.8rem;">${docNumTxt}</td>
                 <td style="padding:9px 10px; color:#fff; font-weight:500; position:sticky; left:0; background:#0f172a; z-index:1; max-width:200px; overflow:hidden; text-overflow:ellipsis;" title="${nomeImovel}">${nomeImovel}</td>
                 <td style="padding:9px 10px; text-align:center; color:#9ca3af; font-size:0.8rem;">${escapeHtml(dataVenc)}</td>
                 <td style="padding:9px 10px; text-align:right; color:#4ade80; font-weight:600;">${escapeHtml(window.BpoMoney.formatBRL(brutoCents))}</td>
@@ -810,6 +821,7 @@
                 <td style="padding:9px 10px; text-align:right; color:${descCents > 0n ? '#f87171' : '#6b7280'};">${descCents > 0n ? escapeHtml(window.BpoMoney.formatBRL(descCents)) : '—'}</td>
                 <td style="padding:9px 10px; text-align:right; color:${jurosCents > 0n ? '#a3e635' : '#6b7280'};">${jurosCents > 0n ? escapeHtml(window.BpoMoney.formatBRL(jurosCents)) : '—'}</td>
                 <td style="padding:9px 10px; text-align:right; color:${dasCents > 0n ? '#f87171' : '#6b7280'};">${dasCents > 0n ? escapeHtml(window.BpoMoney.formatBRL(dasCents)) : '—'}</td>
+                <td style="padding:9px 10px; text-align:right; color:${juridicoCents > 0n ? '#c084fc' : '#6b7280'};">${juridicoCents > 0n ? escapeHtml(window.BpoMoney.formatBRL(juridicoCents)) : '—'}</td>
                 <td style="padding:9px 10px; text-align:right; color:${honCents > 0n ? '#fbbf24' : '#6b7280'};">${honCents > 0n ? escapeHtml(window.BpoMoney.formatBRL(honCents)) : '—'}</td>
                 <td style="padding:9px 10px; text-align:right; color:#60a5fa; font-weight:700;">${escapeHtml(window.BpoMoney.formatBRL(liqCents))}</td>
                 ${cotasCells.join('')}
@@ -825,6 +837,7 @@
 
         if (tfoot) {
             tfoot.innerHTML = `<tr style="background:#1e3a5f; border-top:2px solid #3b82f6; font-weight:700; font-size:0.82rem;">
+                <td style="padding:10px 10px; text-align:center; color:#93c5fd;">—</td>
                 <td style="padding:10px 10px; color:#93c5fd; position:sticky; left:0; background:#1e3a5f;">TOTAL</td>
                 <td style="padding:10px 10px; text-align:center; color:#93c5fd;">—</td>
                 <td style="padding:10px 10px; text-align:right; color:#4ade80;">${escapeHtml(window.BpoMoney.formatBRL(totBruto))}</td>
@@ -832,6 +845,7 @@
                 <td style="padding:10px 10px; text-align:right; color:#f87171;">${totDesc > 0n ? escapeHtml(window.BpoMoney.formatBRL(totDesc)) : '—'}</td>
                 <td style="padding:10px 10px; text-align:right; color:#a3e635;">${totJuros > 0n ? escapeHtml(window.BpoMoney.formatBRL(totJuros)) : '—'}</td>
                 <td style="padding:10px 10px; text-align:right; color:#f87171;">${totDas > 0n ? escapeHtml(window.BpoMoney.formatBRL(totDas)) : '—'}</td>
+                <td style="padding:10px 10px; text-align:right; color:#c084fc;">${totJuridico > 0n ? escapeHtml(window.BpoMoney.formatBRL(totJuridico)) : '—'}</td>
                 <td style="padding:10px 10px; text-align:right; color:#fbbf24;">${totHon > 0n ? escapeHtml(window.BpoMoney.formatBRL(totHon)) : '—'}</td>
                 <td style="padding:10px 10px; text-align:right; color:#60a5fa;">${escapeHtml(window.BpoMoney.formatBRL(totLiq))}</td>
                 ${sociosCols.map(([id]) => `<td style="padding:10px 8px; text-align:right; color:#a3e635;">${escapeHtml(window.BpoMoney.formatBRL(totSocios.get(id) || 0n))}</td>`).join('')}
@@ -1339,6 +1353,7 @@
         const descontoCents = window.BpoMoney.toCents(document.getElementById('locDesconto')?.value || '0');
         const adminSocioId = document.getElementById('locAdminSocio')?.value || '';
         const adminPct     = parseFloat(document.getElementById('locAdminPct')?.value) || 0;
+        const juridicoPct  = parseFloat(document.getElementById('locJuridicoPct')?.value) || 0;
 
         if (!contratoRefId) { alert('Selecione o contrato (imóvel) correspondente.'); return; }
 
@@ -1358,6 +1373,7 @@
                 discount:          window.BpoMoney.toDecimalString(descontoCents),
                 admin_socio_id:    adminSocioId || null,
                 admin_pct:         adminPct,
+                juridico_pct:      juridicoPct,
                 tenant_company_id: tenantId || null   // empresa locatária (tenant_id FK → people, não companies)
             });
             if (propertyId) {
