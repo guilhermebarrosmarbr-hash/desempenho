@@ -738,8 +738,8 @@
             const baseHonCents1 = (fat.rawGrossCents || 0n) - (fat.descontoCents || 0n) + (fat.jurosMult || 0n);
             const honCents = admPct > 0 ? window.BpoMoney.applyPercentage(baseHonCents1 > 0n ? baseHonCents1 : 0n, admPct) : 0n;
 
-            // Taxa Jurídico (%) — descontada no valor líquido apenas se recebido
-            const juridicoPct = parseFloat(meta.juridico_pct) || 0;
+            // Taxa Jurídico (R$) — descontada no valor líquido apenas se recebido
+            const juridicoValCents = meta.juridico_valor ? window.BpoMoney.toCents(meta.juridico_valor) : 0n;
 
             // Vencimento: dataVencimento do faturamento ou dia padrão do contrato
             const dataVenc = fat.dataVencimento ? formatarData(fat.dataVencimento) : (cl.due_day ? `Dia ${cl.due_day}` : '—');
@@ -761,9 +761,7 @@
             const recebidoNoMes = recebido && (mesRec === mesVencimento || mesRec === competenciaAtiva);
             const recebidoForaDoMes = recebido && !recebidoNoMes;
 
-            const juridicoCents = (recebidoNoMes && juridicoPct > 0)
-                ? window.BpoMoney.applyPercentage(baseHonCents1 > 0n ? baseHonCents1 : 0n, juridicoPct)
-                : 0n;
+            const juridicoCents = recebidoNoMes ? juridicoValCents : 0n;
 
             // Líquido = Bruto − IPTU − Desconto − DAS − Jurídico − Honorários + Juros/Multa
             const liqCents = brutoCents - iptuCents - descCents - dasCents - juridicoCents - honCents + jurosCents;
@@ -1353,7 +1351,7 @@
         const descontoCents = window.BpoMoney.toCents(document.getElementById('locDesconto')?.value || '0');
         const adminSocioId = document.getElementById('locAdminSocio')?.value || '';
         const adminPct     = parseFloat(document.getElementById('locAdminPct')?.value) || 0;
-        const juridicoPct  = parseFloat(document.getElementById('locJuridicoPct')?.value) || 0;
+        const juridicoCents = window.BpoMoney.toCents(document.getElementById('locJuridicoValor')?.value || '0');
 
         if (!contratoRefId) { alert('Selecione o contrato (imóvel) correspondente.'); return; }
 
@@ -1373,7 +1371,7 @@
                 discount:          window.BpoMoney.toDecimalString(descontoCents),
                 admin_socio_id:    adminSocioId || null,
                 admin_pct:         adminPct,
-                juridico_pct:      juridicoPct,
+                juridico_valor:    window.BpoMoney.toDecimalString(juridicoCents),
                 tenant_company_id: tenantId || null   // empresa locatária (tenant_id FK → people, não companies)
             });
             if (propertyId) {
