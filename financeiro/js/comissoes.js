@@ -502,6 +502,10 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
                 totaisPorColaborador.set(colab.id, totaisPorColaborador.get(colab.id) + (comissoesColabs[colab.id] || 0n));
             });
 
+            // Oculta lançamentos que não geraram nenhuma comissão
+            const totalComissaoDoc = Object.values(comissoesColabs).reduce((acc, v) => acc + (v || 0n), 0n);
+            if (totalComissaoDoc <= 0n) return;
+
             // Monta linha HTML
             let rowHtml = `
                 <tr>
