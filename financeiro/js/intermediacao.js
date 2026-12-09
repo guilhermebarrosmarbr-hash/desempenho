@@ -422,8 +422,10 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
                 valorBaseContratoCents = window.BpoMoney.toCents(r.base_amount);
             }
 
-            // 2. Valor Líquido: lido diretamente do banco (salvo pelo processarRepasses com a lógica exata do módulo de impostos)
-            const valorLiquidoCents = window.BpoMoney.toCents(r.base_amount);
+            // 2. Valor Líquido: puxado diretamente do lançamento (net_amount do módulo de impostos / base_amount salvo)
+            const valorLiquidoCents = (doc && doc.net_amount !== null && doc.net_amount !== undefined)
+                ? window.BpoMoney.toCents(doc.net_amount)
+                : window.BpoMoney.toCents(r.base_amount);
 
             // O valor a repassar é a taxa sobre o valor líquido armazenado
             const taxaNum = (r.rate !== undefined && r.rate !== null && !isNaN(parseFloat(r.rate))) ? parseFloat(r.rate) : 10.0;
