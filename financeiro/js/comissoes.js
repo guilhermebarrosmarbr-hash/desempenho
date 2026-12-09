@@ -357,7 +357,22 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
         if (!theadDemonstrativo || !tbodyDemonstrativo || !tfootDemonstrativo) return;
 
         // Identifica colaboradores ativos para compor as colunas dinâmicas
-        const colabsAtivos = colaboradores.filter(c => c.active !== false);
+        const ordemSetor = (s) => {
+            const n = String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            if (n.includes('licita')) return 1;
+            if (n.includes('jurid')) return 2;
+            return 3;
+        };
+        const colabsAtivos = colaboradores
+            .filter(c => c.active !== false)
+            .sort((a, b) => {
+                const oa = ordemSetor(a.sector);
+                const ob = ordemSetor(b.sector);
+                if (oa !== ob) return oa - ob;
+                const sa = String(a.sector || '').localeCompare(String(b.sector || ''), 'pt-BR');
+                if (sa !== 0) return sa;
+                return String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR');
+            });
 
         // Agrupa colaboradores por Setor para exibir no cabeçalho (ex: Licitações 1%, Jurídico 0,45%)
         const setoresMap = new Map();
@@ -1136,7 +1151,22 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
                 return;
             }
 
-            const colabsAtivos = colaboradores.filter(c => c.active !== false);
+            const ordemSetor = (s) => {
+            const n = String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            if (n.includes('licita')) return 1;
+            if (n.includes('jurid')) return 2;
+            return 3;
+        };
+        const colabsAtivos = colaboradores
+            .filter(c => c.active !== false)
+            .sort((a, b) => {
+                const oa = ordemSetor(a.sector);
+                const ob = ordemSetor(b.sector);
+                if (oa !== ob) return oa - ob;
+                const sa = String(a.sector || '').localeCompare(String(b.sector || ''), 'pt-BR');
+                if (sa !== 0) return sa;
+                return String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR');
+            });
             if (colabsAtivos.length === 0) {
                 alert('Cadastre colaboradores ativos antes de processar.');
                 return;
