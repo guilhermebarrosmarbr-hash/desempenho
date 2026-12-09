@@ -545,6 +545,7 @@
                     const propId = contrato.property_id;
                     if (!mapImovel.has(propId)) {
                         mapImovel.set(propId, {
+                            docNumber:       d.document_number || null,
                             grossCents:      null,
                             rawGrossCents:   0n,
                             iptuCents:       0n,
@@ -559,6 +560,7 @@
                     }
 
                     const entry = mapImovel.get(propId);
+                    if (d.document_number) entry.docNumber = d.document_number;
                     entry.recebido = recebido;
                     if (dataRec) {
                         entry.dataRecebimento = String(dataRec).slice(0, 10);
@@ -685,10 +687,11 @@
         });
         const sociosCols = Array.from(sociosSet.entries()); // [[id, nome], ...]
 
-        // Função auxiliar para gerar o HTML do thead com Vencimento, Status e Recebimento
+        // Função auxiliar para gerar o HTML do thead com DOC / Nº, Vencimento, Status e Recebimento
         function gerarTheadHtml() {
             return `
                 <tr style="background:#111827; color:#9ca3af; text-transform:uppercase; font-size:0.72rem; letter-spacing:0.05em;">
+                    <th style="padding:10px 10px; text-align:center; border-bottom:2px solid rgba(255,255,255,0.1);">DOC / Nº</th>
                     <th style="padding:10px 10px; text-align:left; border-bottom:2px solid rgba(255,255,255,0.1); position:sticky; left:0; background:#111827; z-index:2;">Contrato</th>
                     <th style="padding:10px 10px; text-align:center; border-bottom:2px solid rgba(255,255,255,0.1);">Vencimento</th>
                     <th style="padding:10px 10px; text-align:right; border-bottom:2px solid rgba(255,255,255,0.1);">Valor Total</th>
@@ -885,12 +888,12 @@
         if (tbodyCaixa) {
             const mesCaixaAlvo = obterMesCaixaDaCompetencia(competenciaAtiva);
             if (docsCaixa.length === 0) {
-                tbodyCaixa.innerHTML = `<tr><td colspan="${9 + sociosCols.length + 1}" style="text-align:center; color:#6b7280; padding:40px;">
+                tbodyCaixa.innerHTML = `<tr><td colspan="${13 + sociosCols.length}" style="text-align:center; color:#6b7280; padding:40px;">
                     Nenhum recebimento de locação registrado no período de ${mesCaixaAlvo}.
                 </td></tr>`;
                 if (tfootCaixa) tfootCaixa.innerHTML = '';
             } else {
-                let cTotBruto = 0n, cTotIptu = 0n, cTotDesc = 0n, cTotJuros = 0n, cTotDas = 0n, cTotHon = 0n, cTotLiq = 0n;
+                let cTotBruto = 0n, cTotIptu = 0n, cTotDesc = 0n, cTotJuros = 0n, cTotDas = 0n, cTotJuridico = 0n, cTotHon = 0n, cTotLiq = 0n;
                 const cTotSocios = new Map(sociosCols.map(([id]) => [id, 0n]));
                 let cTotRecebidoLiq = 0n;
 
@@ -914,7 +917,10 @@
                     const baseHonCents2 = (item.rawGrossCents || 0n) - (item.descontoCents || 0n) + (item.jurosMult || 0n);
                     const honCents = admPct > 0 ? window.BpoMoney.applyPercentage(baseHonCents2 > 0n ? baseHonCents2 : 0n, admPct) : 0n;
 
-                    const liqCents = brutoCents - iptuCents - descCents - dasCents - honCents + jurosCents;
+                    // Taxa Jurídico (R$)
+                    const juridicoCents = meta.juridico_valor ? window.BpoMoney.toCents(meta.juridico_valor) : 0n;
+
+                    const liqCents = brutoCents - iptuCents - descCents - dasCents - juridicoCents - honCents + jurosCents;
 
                     const dataVenc = item.dataVencimento ? formatarData(item.dataVencimento) : (cl && cl.due_day ? `Dia ${cl.due_day}` : '—');
                     const dataRec = item.dataRecebimento ? formatarData(item.dataRecebimento) : 'Liquidado';
@@ -936,14 +942,17 @@
                     cTotDesc  += descCents;
                     cTotJuros += jurosCents;
                     cTotDas   += dasCents;
+                    cTotJuridico += juridicoCents;
                     cTotHon   += honCents;
                     cTotLiq   += liqCents;
                     cTotRecebidoLiq += liqCents;
 
+                    const docNumTxt = escapeHtml(item.doc?.document_number || '—');
                     const nomeImovel = imovel ? escapeHtml(imovel.name) : (item.doc.document_number ? `Doc ${escapeHtml(item.doc.document_number)}` : 'Locação');
                     const compBadge = item.competenceMonth ? `<span style="color:#94a3b8; font-size:0.72rem; display:block;">Comp: ${escapeHtml(item.competenceMonth)}</span>` : '';
 
                     return `<tr style="border-bottom:1px solid rgba(255,255,255,0.05);" onmouseover="this.style.background='rgba(255,255,255,0.03)'" onmouseout="this.style.background=''">
+                        <td style="padding:9px 10px; text-align:center; color:#9ca3af; font-size:0.8rem;">${docNumTxt}</td>
                         <td style="padding:9px 10px; color:#fff; font-weight:500; position:sticky; left:0; background:#0f172a; z-index:1; max-width:200px; overflow:hidden; text-overflow:ellipsis;" title="${nomeImovel}">
                             ${nomeImovel}
                             ${compBadge}
@@ -954,6 +963,7 @@
                         <td style="padding:9px 10px; text-align:right; color:${descCents > 0n ? '#f87171' : '#6b7280'};">${descCents > 0n ? escapeHtml(window.BpoMoney.formatBRL(descCents)) : '—'}</td>
                         <td style="padding:9px 10px; text-align:right; color:${jurosCents > 0n ? '#a3e635' : '#6b7280'};">${jurosCents > 0n ? escapeHtml(window.BpoMoney.formatBRL(jurosCents)) : '—'}</td>
                         <td style="padding:9px 10px; text-align:right; color:${dasCents > 0n ? '#f87171' : '#6b7280'};">${dasCents > 0n ? escapeHtml(window.BpoMoney.formatBRL(dasCents)) : '—'}</td>
+                        <td style="padding:9px 10px; text-align:right; color:${juridicoCents > 0n ? '#c084fc' : '#6b7280'};">${juridicoCents > 0n ? escapeHtml(window.BpoMoney.formatBRL(juridicoCents)) : '—'}</td>
                         <td style="padding:9px 10px; text-align:right; color:${honCents > 0n ? '#fbbf24' : '#6b7280'};">${honCents > 0n ? escapeHtml(window.BpoMoney.formatBRL(honCents)) : '—'}</td>
                         <td style="padding:9px 10px; text-align:right; color:#60a5fa; font-weight:700;">${escapeHtml(window.BpoMoney.formatBRL(liqCents))}</td>
                         ${cotasCells.join('')}
@@ -973,6 +983,7 @@
 
                 if (tfootCaixa) {
                     tfootCaixa.innerHTML = `<tr style="background:#1e3a5f; border-top:2px solid #3b82f6; font-weight:700; font-size:0.82rem;">
+                        <td style="padding:10px 10px; text-align:center; color:#93c5fd;">—</td>
                         <td style="padding:10px 10px; color:#93c5fd; position:sticky; left:0; background:#1e3a5f;">TOTAL RECEBIDO</td>
                         <td style="padding:10px 10px; text-align:center; color:#93c5fd;">—</td>
                         <td style="padding:10px 10px; text-align:right; color:#4ade80;">${escapeHtml(window.BpoMoney.formatBRL(cTotBruto))}</td>
@@ -980,6 +991,7 @@
                         <td style="padding:10px 10px; text-align:right; color:#f87171;">${cTotDesc > 0n ? escapeHtml(window.BpoMoney.formatBRL(cTotDesc)) : '—'}</td>
                         <td style="padding:10px 10px; text-align:right; color:#a3e635;">${cTotJuros > 0n ? escapeHtml(window.BpoMoney.formatBRL(cTotJuros)) : '—'}</td>
                         <td style="padding:10px 10px; text-align:right; color:#f87171;">${cTotDas > 0n ? escapeHtml(window.BpoMoney.formatBRL(cTotDas)) : '—'}</td>
+                        <td style="padding:10px 10px; text-align:right; color:#c084fc;">${cTotJuridico > 0n ? escapeHtml(window.BpoMoney.formatBRL(cTotJuridico)) : '—'}</td>
                         <td style="padding:10px 10px; text-align:right; color:#fbbf24;">${cTotHon > 0n ? escapeHtml(window.BpoMoney.formatBRL(cTotHon)) : '—'}</td>
                         <td style="padding:10px 10px; text-align:right; color:#60a5fa;">${escapeHtml(window.BpoMoney.formatBRL(cTotLiq))}</td>
                         ${sociosCols.map(([id]) => `<td style="padding:10px 8px; text-align:right; color:#a3e635;">${escapeHtml(window.BpoMoney.formatBRL(cTotSocios.get(id) || 0n))}</td>`).join('')}
