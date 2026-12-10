@@ -360,7 +360,7 @@
      * Para Simples Nacional: tributosCents = fatTotalNum * aliqDasEfetiva.
      * Para Lucro Presumido: PIS + COFINS + ISS + IRPJ + CSLL.
      */
-    function calcularTributosTotalDoc(doc, td, fatTotalCents, rbt12Empresa, aliqIrpjVarEmpresa, aliqCsllVarEmpresa) {
+    function calcularTributosTotalDoc(doc, td, fatTotalCents, rbt12Empresa, aliqIrpjVarEmpresa, aliqCsllVarEmpresa, faturamentoTotalEmpresaMes = 0) {
         const fatTotalNum = Number(fatTotalCents) / 100;
         const isLP = empresaAtiva && empresaAtiva.tax_regime === 'lucro_presumido';
         const isLocacao = (doc.document_type === 'locacao') || !!(td && td.is_locacao);
@@ -422,14 +422,17 @@
             // Total Tributos = PIS + COFINS + ISS + IRPJ líquido + CSLL + Retenções IRRF
             return pisCents + cofinsCents + issCents + irpjCents + csllCents + retencaoExibicaoCents;
         } else {
-            // Simples Nacional — idêntico ao impostos.js: fatTotalNum * aliqDasEfetiva
+            // Simples Nacional — idêntico ao impostos.js: calcula com base na alíquota efetiva apurada sobre o faturamento total da empresa
             const anexoKey = (td && td.das_anexo) || 'anexo_iii';
             const issIsento = isLocacao || !!(td && td.iss_isento_simples);
             const rbt12Num = (rbt12Empresa > 0) ? rbt12Empresa
                 : ((td && td.das_rbt12) ? Number(window.BpoMoney.toCents(td.das_rbt12)) / 100 : 180000);
 
             if (window.BpoTaxEngine) {
-                const previa = window.BpoTaxEngine.apurarSimplesNacional(rbt12Num, fatTotalNum, anexoKey, { issIsento });
+                // A alíquota efetiva do Simples Nacional depende do acumulado da empresa (rbt12Empresa e fatTotalEmpresa),
+                // não de uma única nota isolada.
+                const fatBaseParaAliquota = (faturamentoTotalEmpresaMes > 0) ? faturamentoTotalEmpresaMes : fatTotalNum;
+                const previa = window.BpoTaxEngine.apurarSimplesNacional(rbt12Num, fatBaseParaAliquota, anexoKey, { issIsento });
                 const aliq = previa.aliquotaEfetivaNumero || 0.06;
                 return BigInt(Math.round(fatTotalNum * aliq * 100));
             }
@@ -480,6 +483,13 @@
 
             // RBT12 real: necessário para cálculo correto do DAS no Simples Nacional
             const rbt12Empresa = await calcularRbt12Empresa(empresaAtiva.id, competenciaAtiva);
+
+            // Soma do faturamento total da empresa na competência (para apurar alíquota efetiva exata do DAS como no impostos.js)
+            let fatTotalEmpresaMesNum = 0;
+            docs.filter(d => d.competence_month === competenciaAtiva).forEach(d => {
+                const tdD = extrairTaxDetails(d) || {};
+                fatTotalEmpresaMesNum += Number(calcularValorTotalDoc(d, tdD)) / 100;
+            });
 
             // Alíquotas de Lucro Presumido da competência conforme fórmula da planilha (se LP)
             let aliqIrpjServPlanilha = 0.048;
@@ -537,8 +547,8 @@
                 const fatTotalCents = calcularValorTotalDoc(d, td);
 
                 // ── Total Tributos = mesmo valor de "Total Tributos" do módulo de Impostos ─
-                // Usa BpoTaxEngine (taxes.js) com RBT12 real — resultado idêntico ao impostos.
-                const dasTotalCents = calcularTributosTotalDoc(d, td, fatTotalCents, rbt12Empresa, aliqIrpjServPlanilha, aliqCsllServPlanilha);
+                // Usa BpoTaxEngine (taxes.js) com RBT12 real e faturamento total da empresa no mês (resultado idêntico ao impostos)
+                const dasTotalCents = calcularTributosTotalDoc(d, td, fatTotalCents, rbt12Empresa, aliqIrpjServPlanilha, aliqCsllServPlanilha, fatTotalEmpresaMesNum);
 
                 // 1. Mapa da Competência de Faturamento
                 if (d.competence_month === competenciaAtiva && contrato) {
