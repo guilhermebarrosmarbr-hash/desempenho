@@ -441,6 +441,22 @@
     }
 
     /**
+     * Retorna o Total de Impostos (DAS) do documento.
+     * Prioridade absoluta (SELECT direto): o valor já gravado no banco pelo módulo de
+     * Impostos/Faturamento no campo tax_details.imposto_apurado — exatamente o mesmo
+     * valor exibido no módulo de Impostos. Evita recálculo divergente.
+     * Fallback: recalcula via BpoTaxEngine (calcularTributosTotalDoc) quando esse
+     * campo não está gravado (documentos antigos ainda não apurados).
+     */
+    function obterValorImpostosDoc(doc, td, fatTotalCents, rbt12Empresa, aliqIrpjVarEmpresa, aliqCsllVarEmpresa, faturamentoTotalEmpresaMes = 0) {
+        if (td && td.imposto_apurado !== undefined && td.imposto_apurado !== null && String(td.imposto_apurado).trim() !== '') {
+            return window.BpoMoney.toCents(td.imposto_apurado);
+        }
+        return calcularTributosTotalDoc(doc, td, fatTotalCents, rbt12Empresa, aliqIrpjVarEmpresa, aliqCsllVarEmpresa, faturamentoTotalEmpresaMes);
+    }
+
+
+    /**
      * Calcula o RBT12 real da empresa: soma o Valor Total dos 12 meses anteriores à competência.
      * Idêntico a calcularRbt12RealEmpresa() do impostos.js (inclui extração de tax_details
      * embutido na description para consistência).
@@ -546,9 +562,9 @@
                 // IPTU incluído apenas para documentos de locação.
                 const fatTotalCents = calcularValorTotalDoc(d, td);
 
-                // ── Total Tributos = mesmo valor de "Total Tributos" do módulo de Impostos ─
-                // Usa BpoTaxEngine (taxes.js) com RBT12 real e faturamento total da empresa no mês (resultado idêntico ao impostos)
-                const dasTotalCents = calcularTributosTotalDoc(d, td, fatTotalCents, rbt12Empresa, aliqIrpjServPlanilha, aliqCsllServPlanilha, fatTotalEmpresaMesNum);
+                // ── Total Tributos = valor gravado pelo módulo de Impostos no banco (SELECT direto) ─
+                // Lê tax_details.imposto_apurado. Fallback: recalcula via BpoTaxEngine se ainda não apurado.
+                const dasTotalCents = obterValorImpostosDoc(d, td, fatTotalCents, rbt12Empresa, aliqIrpjServPlanilha, aliqCsllServPlanilha, fatTotalEmpresaMesNum);
 
                 // 1. Mapa da Competência de Faturamento
                 if (d.competence_month === competenciaAtiva && contrato) {
