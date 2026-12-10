@@ -1207,6 +1207,7 @@
         const inpDia      = document.getElementById('locDia');
         const inpDesconto = document.getElementById('locDesconto');
         const inpAdminPct = document.getElementById('locAdminPct');
+        const inpJuridico = document.getElementById('locJuridicoValor');
         const btnExc      = document.getElementById('btnExcluirContrato');
         const titulo      = document.getElementById('modalContratoTitulo');
 
@@ -1253,6 +1254,8 @@
                 // Honorários (admin_socio e admin_pct ficam em properties.address)
                 if (meta.admin_socio_id && selAdminSocio) selAdminSocio.value = meta.admin_socio_id;
                 if (meta.admin_pct && inpAdminPct) inpAdminPct.value = meta.admin_pct;
+                // Taxa Jurídico (juridico_valor fica em properties.address)
+                if (inpJuridico) inpJuridico.value = window.BpoMoney.formatBRL(meta.juridico_valor || 0).replace('R\u00a0', '').replace('R$\u00a0','').trim();
             }
 
             if (inpValor) inpValor.value = window.BpoMoney.formatBRL(contratoExistente.monthly_amount).replace('R\u00a0', '').replace('R$\u00a0','').trim();
@@ -1268,6 +1271,7 @@
             if (selContratoRef) selContratoRef.value = '';
             if (inpDesconto)    inpDesconto.value = '0,00';
             if (inpAdminPct)    inpAdminPct.value = '0';
+            if (inpJuridico)    inpJuridico.value = '0,00';
             if (btnExc)         btnExc.style.display = 'none';
         }
 
