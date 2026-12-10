@@ -574,6 +574,7 @@
                             docNumber:       d.document_number || null,
                             grossCents:      null,
                             rawGrossCents:   0n,
+                            extrasCents:     0n,
                             iptuCents:       0n,
                             dasCents:        0n,
                             jurosMult:       0n,
@@ -596,6 +597,7 @@
 
                     entry.grossCents    = fatTotalCents;
                     entry.rawGrossCents = window.BpoMoney.toCents(d.gross_amount || 0);
+                    if (td.extras) entry.extrasCents += window.BpoMoney.toCents(td.extras);
                     if (td.iptu_valor) entry.iptuCents += window.BpoMoney.toCents(td.iptu_valor);
                     entry.dasCents += dasTotalCents;
 
@@ -611,6 +613,7 @@
                 const mesCaixaAlvo = obterMesCaixaDaCompetencia(competenciaAtiva);
                 if (recebido && mesRec === mesCaixaAlvo) {
                     const iptuC = td.iptu_valor ? window.BpoMoney.toCents(td.iptu_valor) : 0n;
+                    const extrasC = td.extras ? window.BpoMoney.toCents(td.extras) : 0n;
                     const jurosV = td.juros_valor || td.juros || 0;
                     const multaV = td.multa_valor || td.multa || 0;
                     const jurosC = window.BpoMoney.toCents(jurosV) + window.BpoMoney.toCents(multaV);
@@ -625,6 +628,7 @@
                         competenceMonth: d.competence_month,
                         grossCents: fatTotalCents,
                         rawGrossCents: window.BpoMoney.toCents(d.gross_amount || 0),
+                        extrasCents: extrasC,
                         iptuCents: iptuC,
                         dasCents: dasTotalCents,
                         jurosMult: jurosC,
@@ -763,8 +767,8 @@
             const partImovel = participantesAll.filter(p => p.property_id === cl.property_id);
             const admPart = partImovel.find(p => parseFloat(p.admin_pct) > 0);
             const admPct  = admPart ? parseFloat(admPart.admin_pct) : (parseFloat(meta.admin_pct) || 0);
-            // Base honorários = gross_amount − desconto + juros/multa (sem IPTU, sem extras)
-            const baseHonCents1 = (fat.rawGrossCents || 0n) - (fat.descontoCents || 0n) + (fat.jurosMult || 0n);
+            // Base honorários = gross_amount + extras − desconto + juros/multa (sem IPTU)
+            const baseHonCents1 = (fat.rawGrossCents || 0n) + (fat.extrasCents || 0n) - (fat.descontoCents || 0n) + (fat.jurosMult || 0n);
             const honCents = admPct > 0 ? window.BpoMoney.applyPercentage(baseHonCents1 > 0n ? baseHonCents1 : 0n, admPct) : 0n;
 
             // Taxa Jurídico (R$) — descontada no valor líquido apenas se recebido
@@ -939,8 +943,8 @@
                     const partImovel = cl ? participantesAll.filter(p => p.property_id === cl.property_id) : [];
                     const admPart = partImovel.find(p => parseFloat(p.admin_pct) > 0);
                     const admPct  = admPart ? parseFloat(admPart.admin_pct) : (parseFloat(meta.admin_pct) || 0);
-                    // Base honorários = gross_amount − desconto + juros/multa (sem IPTU, sem extras)
-                    const baseHonCents2 = (item.rawGrossCents || 0n) - (item.descontoCents || 0n) + (item.jurosMult || 0n);
+                    // Base honorários = gross_amount + extras − desconto + juros/multa (sem IPTU)
+                    const baseHonCents2 = (item.rawGrossCents || 0n) + (item.extrasCents || 0n) - (item.descontoCents || 0n) + (item.jurosMult || 0n);
                     const honCents = admPct > 0 ? window.BpoMoney.applyPercentage(baseHonCents2 > 0n ? baseHonCents2 : 0n, admPct) : 0n;
 
                     // Taxa Jurídico (R$)
@@ -1560,7 +1564,7 @@
                 const valorRecebidoCents = brutoCents > descontoCents ? brutoCents - descontoCents : brutoCents;
 
                 // Deduções do faturamento (IPTU + DAS + juros/multa)
-                const ded = deducoesPorImovel.get(imovel.id) || { iptuCents: 0n, dasCents: 0n, jurosMult: 0n, rawGrossCents: 0n, descontoCents: 0n };
+                const ded = deducoesPorImovel.get(imovel.id) || { iptuCents: 0n, dasCents: 0n, jurosMult: 0n, rawGrossCents: 0n, extrasCents: 0n, descontoCents: 0n };
 
                 // Participantes válidos na competência
                 // Honorário: quem tem admin_pct > 0 / Cota: quem tem participation_pct > 0
@@ -1581,11 +1585,12 @@
                 let honorariosCents = 0n;
 
                 if (admParticipante && parseFloat(admParticipante.admin_pct) > 0) {
-                    // Base honorários = gross_amount do faturamento − desconto + juros/multa (sem IPTU)
+                    // Base honorários = gross_amount do faturamento + extras − desconto + juros/multa (sem IPTU)
                     const rawGrossRateio = ded.rawGrossCents || brutoCents;
+                    const extrasRateio   = ded.extrasCents    || 0n;
                     const descRateio     = ded.descontoCents  || descontoCents;
                     const jurosRateio    = ded.jurosMult      || 0n;
-                    const baseHonRateio  = rawGrossRateio - descRateio + jurosRateio;
+                    const baseHonRateio  = rawGrossRateio + extrasRateio - descRateio + jurosRateio;
                     honorariosCents = window.BpoMoney.applyPercentage(
                         baseHonRateio > 0n ? baseHonRateio : 0n, parseFloat(admParticipante.admin_pct)
                     );
