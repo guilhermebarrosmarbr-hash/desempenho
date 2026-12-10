@@ -1344,7 +1344,7 @@
                     ${pessoas.map(p => `<option value="${escapeHtml(p.id)}" ${p.id === cota.person_id ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}
                 </select>
                 <div style="display:flex; align-items:center; gap:4px;">
-                    <input type="number" class="select-control cota-pct" min="0" max="100" step="0.01"
+                    <input type="number" class="select-control cota-pct" min="0" max="100" step="0.001"
                            value="${cota.pct}" style="width:100%;" onchange="window._syncCotasForm()">
                     <span style="color:var(--text-muted); font-size:0.85rem;">%</span>
                 </div>
@@ -1353,9 +1353,9 @@
         `).join('');
 
         const totalPct = cotasForm.reduce((acc, c) => acc + (c.pct || 0), 0);
-        const color = Math.abs(totalPct - 100) < 0.01 ? 'var(--color-success)' : 'var(--color-warning)';
+        const color = Math.abs(totalPct - 100) < 0.001 ? 'var(--color-success)' : 'var(--color-warning)';
         if (infoTotal) {
-            infoTotal.innerHTML = `Total das cotas: <strong style="color:${color};">${totalPct.toFixed(2)}%</strong>${Math.abs(totalPct - 100) < 0.01 ? ' ✅' : ' ⚠️ deve somar 100%'}`;
+            infoTotal.innerHTML = `Total das cotas: <strong style="color:${color};">${totalPct.toFixed(3)}%</strong>${Math.abs(totalPct - 100) < 0.001 ? ' ✅' : ' ⚠️ deve somar 100%'}`;
         }
     }
 
@@ -1365,8 +1365,8 @@
         const totalPct  = cotasForm.reduce((acc, c) => acc + (c.pct || 0), 0);
         const infoTotal = document.getElementById('totalCotasInfo');
         if (infoTotal) {
-            const color = Math.abs(totalPct - 100) < 0.01 ? 'var(--color-success)' : 'var(--color-warning)';
-            infoTotal.innerHTML = `Total das cotas: <strong style="color:${color};">${totalPct.toFixed(2)}%</strong>${Math.abs(totalPct - 100) < 0.01 ? ' ✅' : ' ⚠️ deve somar 100%'}`;
+            const color = Math.abs(totalPct - 100) < 0.001 ? 'var(--color-success)' : 'var(--color-warning)';
+            infoTotal.innerHTML = `Total das cotas: <strong style="color:${color};">${totalPct.toFixed(3)}%</strong>${Math.abs(totalPct - 100) < 0.001 ? ' ✅' : ' ⚠️ deve somar 100%'}`;
         }
     };
 
@@ -1394,8 +1394,8 @@
         if (!contratoRefId) { alert('Selecione o contrato (imóvel) correspondente.'); return; }
 
         const totalCotasPct = cotasForm.reduce((acc, c) => acc + (c.pct || 0), 0);
-        if (cotasForm.length > 0 && Math.abs(totalCotasPct - 100) > 0.1) {
-            if (!confirm(`As cotas somam ${totalCotasPct.toFixed(2)}% (esperado 100%). Continuar mesmo assim?`)) return;
+        if (cotasForm.length > 0 && Math.abs(totalCotasPct - 100) > 0.001) {
+            if (!confirm(`As cotas somam ${totalCotasPct.toFixed(3)}% (esperado 100%). Continuar mesmo assim?`)) return;
         }
 
         try {
