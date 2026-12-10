@@ -390,7 +390,7 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
                 <th rowspan="2" style="min-width: 75px;">Ciclo</th>
                 <th rowspan="2" style="min-width: 110px;">Data de recebimento</th>
                 <th rowspan="2" style="min-width: 100px;">Valor Total</th>
-                <th rowspan="2" style="min-width: 100px;">Valor recebido</th>
+                <th rowspan="2" style="min-width: 120px;">Valor Comissionável</th>
                 <th rowspan="2" style="min-width: 100px;">Valor Líquido</th>
         `;
 
@@ -446,7 +446,7 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
 
         // Acumuladores de totais para o rodapé
         let totalBrutoCents = 0n;
-        let totalRecebidoCents = 0n;
+        let totalComissionavelCents = 0n;
         let totalLiquidoCents = 0n;
         const totaisPorColaborador = new Map();
         colabsAtivos.forEach(c => totaisPorColaborador.set(c.id, 0n));
@@ -465,8 +465,19 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
             // Valor Líquido = mesmo cálculo do módulo de Impostos (fórmula planilha por atividade)
             const liquidoCents = calcularValorLiquidoDocComissao(doc);
 
+            // Lê configuração de escopo de comissão do campo notes do contrato (definido em Gerenciamento de Contratos)
+            const notesCtrd = (ctr && ctr.notes) || '';
+            let pctBaseComissionada = 1.0;
+            const mEscopoDin = notesCtrd.match(/\[ComissaoEscopo:\s*(.*?)\]/);
+            const mPctCustDin = notesCtrd.match(/\[ComissaoPctCustom:\s*(.*?)\]/);
+            if (mEscopoDin && mEscopoDin[1].trim() === 'custom' && mPctCustDin) {
+                pctBaseComissionada = (parseFloat(mPctCustDin[1]) || 100) / 100;
+            }
+            // Base do contrato com fator de customização aplicado sobre o valor líquido (Valor Comissionável)
+            const baseElegivelContrato = BigInt(Math.round(Number(liquidoCents) * pctBaseComissionada));
+
             totalBrutoCents += brutoCents;
-            totalRecebidoCents += recebidoCents;
+            totalComissionavelCents += baseElegivelContrato;
             totalLiquidoCents += liquidoCents;
 
             // Nome do contrato/aditivo conforme notas e descrição
@@ -478,17 +489,6 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
 
             // Comissões de cada colaborador para este documento
             const comissoesColabs = {};
-
-            // Lê configuração de escopo de comissão do campo notes do contrato (definido em Gerenciamento de Contratos)
-            const notesCtrd = (ctr && ctr.notes) || '';
-            let pctBaseComissionada = 1.0;
-            const mEscopoDin = notesCtrd.match(/\[ComissaoEscopo:\s*(.*?)\]/);
-            const mPctCustDin = notesCtrd.match(/\[ComissaoPctCustom:\s*(.*?)\]/);
-            if (mEscopoDin && mEscopoDin[1].trim() === 'custom' && mPctCustDin) {
-                pctBaseComissionada = (parseFloat(mPctCustDin[1]) || 100) / 100;
-            }
-            // Base do contrato com fator de customização aplicado sobre o valor líquido
-            const baseElegivelContrato = BigInt(Math.round(Number(liquidoCents) * pctBaseComissionada));
 
             colabsAtivos.forEach(colab => {
                 // Se já estiver gravada E PAGA no banco, respeita o valor histórico pago.
@@ -529,7 +529,7 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
                     <td style="text-align: center;">${escapeHtml(ciclo)}</td>
                     <td style="text-align: center;">${escapeHtml(dataRec)}</td>
                     <td style="text-align: right; color: #94a3b8;">${window.BpoMoney.formatBRL(brutoCents)}</td>
-                    <td style="text-align: right; color: #38bdf8;">${window.BpoMoney.formatBRL(recebidoCents)}</td>
+                    <td style="text-align: right; color: #38bdf8;">${window.BpoMoney.formatBRL(baseElegivelContrato)}</td>
                     <td style="text-align: right; font-weight: 700; color: #fff;">${window.BpoMoney.formatBRL(liquidoCents)}</td>
             `;
 
@@ -551,7 +551,7 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
             <tr>
                 <td colspan="4" style="text-align: center; font-weight: 800; font-size: 0.9rem;">Total</td>
                 <td style="text-align: right; font-weight: 800;">${window.BpoMoney.formatBRL(totalBrutoCents)}</td>
-                <td style="text-align: right; font-weight: 800;">${window.BpoMoney.formatBRL(totalRecebidoCents)}</td>
+                <td style="text-align: right; font-weight: 800;">${window.BpoMoney.formatBRL(totalComissionavelCents)}</td>
                 <td style="text-align: right; font-weight: 800;">${window.BpoMoney.formatBRL(totalLiquidoCents)}</td>
         `;
 
