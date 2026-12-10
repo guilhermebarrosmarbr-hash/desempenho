@@ -462,8 +462,8 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
             const brutoCents = window.BpoMoney.toCents(doc.gross_amount);
             const recebidoCents = window.BpoMoney.toCents(doc.net_amount || doc.gross_amount);
 
-            // Valor Líquido = mesmo cálculo do módulo de Impostos (fórmula planilha por atividade)
-            const liquidoCents = calcularValorLiquidoDocComissao(doc);
+            // Valor Líquido Bruto da nota (antes da proporção)
+            const liquidoBrutoDocCents = calcularValorLiquidoDocComissao(doc);
 
             // Lê configuração de escopo de comissão do campo notes do contrato (definido em Gerenciamento de Contratos)
             const notesCtrd = (ctr && ctr.notes) || '';
@@ -473,8 +473,10 @@ window.BpoFiscalUtils = window.BpoFiscalUtils || {
             if (mEscopoDin && mEscopoDin[1].trim() === 'custom' && mPctCustDin) {
                 pctBaseComissionada = (parseFloat(mPctCustDin[1]) || 100) / 100;
             }
+            // Valor Líquido proporcional à regra do contrato (ex: 24,9895% do líquido total se customizado)
+            const liquidoCents = BigInt(Math.round(Number(liquidoBrutoDocCents) * pctBaseComissionada));
             // Base do contrato com fator de customização aplicado sobre o valor líquido (Valor Comissionável)
-            const baseElegivelContrato = BigInt(Math.round(Number(liquidoCents) * pctBaseComissionada));
+            const baseElegivelContrato = liquidoCents;
 
             totalBrutoCents += brutoCents;
             totalComissionavelCents += baseElegivelContrato;
