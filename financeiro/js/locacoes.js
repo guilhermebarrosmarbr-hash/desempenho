@@ -792,8 +792,8 @@
 
             const juridicoCents = recebidoNoMes ? juridicoValCents : 0n;
 
-            // Líquido = Bruto − IPTU − Desconto − DAS − Jurídico − Honorários + Juros/Multa
-            const liqCents = brutoCents - iptuCents - descCents - dasCents - juridicoCents - honCents + jurosCents;
+            // Líquido = Bruto − IPTU − DAS − Jurídico − Honorários + Juros/Multa
+            const liqCents = brutoCents - iptuCents - dasCents - juridicoCents - honCents + jurosCents;
 
             let statusBadge = '';
             if (recebidoNoMes) {
@@ -946,7 +946,7 @@
                     // Taxa Jurídico (R$)
                     const juridicoCents = meta.juridico_valor ? window.BpoMoney.toCents(meta.juridico_valor) : 0n;
 
-                    const liqCents = brutoCents - iptuCents - descCents - dasCents - juridicoCents - honCents + jurosCents;
+                    const liqCents = brutoCents - iptuCents - dasCents - juridicoCents - honCents + jurosCents;
 
                     const dataVenc = item.dataVencimento ? formatarData(item.dataVencimento) : (cl && cl.due_day ? `Dia ${cl.due_day}` : '—');
                     const dataRec = item.dataRecebimento ? formatarData(item.dataRecebimento) : 'Liquidado';
