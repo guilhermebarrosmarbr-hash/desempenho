@@ -47,6 +47,7 @@
     const valItensComEstoque = document.getElementById('valItensComEstoque');
     const valItensAbaixoMinimo = document.getElementById('valItensAbaixoMinimo');
     const valItensComTecnicos = document.getElementById('valItensComTecnicos');
+    const valValorTotalEstoque = document.getElementById('valValorTotalEstoque');
 
     // Filtros
     const filtroBusca = document.getElementById('filtroBusca');
@@ -369,6 +370,14 @@
             Array.isArray(p.employeesStock) && p.employeesStock.some(e => e.amount > 0)
         ).length;
         valItensComTecnicos.textContent = comTecnicos.toLocaleString('pt-BR');
+
+        // Soma do valor total em estoque (unitário × qtd) em centavos inteiros
+        // para evitar erro de float; itens sem preço ou sem estoque contribuem 0.
+        const totalCentavos = produtosCarregados.reduce((acc, p) => {
+            const total = obterValorTotal(p);
+            return total === null ? acc : acc + Math.round(total * 100);
+        }, 0);
+        if (valValorTotalEstoque) valValorTotalEstoque.textContent = formatarValorBRL(totalCentavos / 100);
     }
 
     // =========================================================================
