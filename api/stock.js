@@ -62,6 +62,56 @@ function normalizarValorMonetario(valor) {
   return Number.isFinite(numero) ? numero : null;
 }
 
+// Campos candidatos ao valor unitário/preço no payload da Auvo (ordem de preferência)
+const CAMPOS_VALOR_UNITARIO = [
+  'unitaryValue', 'unitaryCost', 'unitValue', 'unitCost',
+  'salePrice', 'sellingPrice', 'price', 'value', 'cost', 'valor', 'preco', 'preço'
+];
+
+// Chaves que nunca representam preço (evita falso positivo na varredura)
+const CHAVES_IGNORADAS_VALOR = new Set([
+  'id', 'code', 'externalid', 'uuid', 'productuuid', 'categoryid', 'totalstock',
+  'minimumstock', 'amount', 'userid', 'quantity', 'stock', 'order', 'position'
+]);
+
+// Diagnóstico (log de servidor): registra uma vez o nome do campo de preço localizado.
+// Não expõe valores nem chaves na resposta da API.
+let diagnosticoPrecoRegistrado = false;
+let falhasSemPreco = 0;
+function registrarDiagnosticoPreco(campoEncontrado, chaves) {
+  if (diagnosticoPrecoRegistrado) return;
+  diagnosticoPrecoRegistrado = true;
+  console.log('[stock] Campo de valor unitário Auvo:', campoEncontrado || '(não localizado)', '| chaves do produto:', chaves.join(', '));
+}
+
+/**
+ * Localiza o valor unitário no produto bruto da Auvo.
+ * 1) Tenta os nomes conhecidos; 2) varre chaves cujo nome sugere preço/valor
+ *    (valor, preco, price, custo, value, unit...), ignorando IDs/estoques/totais.
+ * Retorna número > 0 ou null.
+ */
+function extrairValorUnitario(p) {
+  for (const campo of CAMPOS_VALOR_UNITARIO) {
+    const valor = normalizarValorMonetario(p[campo]);
+    if (valor !== null && valor > 0) return valor;
+  }
+  for (const chave of Object.keys(p)) {
+    const nome = chave.toLowerCase();
+    if (CHAVES_IGNORADAS_VALOR.has(nome) || nome.includes('total')) continue;
+    if (!/valor|preco|preço|price|cost|custo|value|unit/.test(nome)) continue;
+    const bruto = p[chave];
+    if (typeof bruto === 'object' || typeof bruto === 'boolean') continue;
+    const valor = normalizarValorMonetario(bruto);
+    if (valor !== null && valor > 0 && valor <= 1000000) {
+      registrarDiagnosticoPreco(chave, Object.keys(p));
+      return valor;
+    }
+  }
+  falhasSemPreco++;
+  if (falhasSemPreco >= 5) registrarDiagnosticoPreco(null, Object.keys(p));
+  return null;
+}
+
 function httpsRequest(options, postData = null) {
   return new Promise((resolve, reject) => {
     const req = https.request(options, (res) => {
@@ -267,7 +317,7 @@ async function executarSincronizacaoCompleta() {
           totalStock: typeof p.totalStock === 'number' ? p.totalStock : null,
           minimumStock: typeof p.minimumStock === 'number' ? p.minimumStock : null,
           active: p.active !== false,
-          unitaryValue: normalizarValorMonetario(p.unitaryValue),
+          unitaryValue: extrairValorUnitario(p),
           unitaryCost: normalizarValorMonetario(p.unitaryCost),
           imageUrl: p.imageUrl || null,
           employeesStock: empStockMapeado,

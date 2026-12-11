@@ -299,9 +299,23 @@
 
     // Valor unitário do produto (unitaryValue ou fallback unitaryCost), sempre número/null
     function obterValorUnitario(p) {
-        const valor = converterValorMonetario(p.unitaryValue);
-        if (valor !== null) return valor;
-        return converterValorMonetario(p.unitaryCost);
+        // Tenta os nomes conhecidos; por último, varre chaves com nome de preço/valor
+        const candidatos = ['unitaryValue', 'unitaryCost', 'unitValue', 'unitCost', 'salePrice', 'sellingPrice', 'price', 'value', 'cost', 'valor', 'preco', 'preço'];
+        for (const campo of candidatos) {
+            const valor = converterValorMonetario(p[campo]);
+            if (valor !== null && valor > 0) return valor;
+        }
+        const ignoradas = new Set(['id', 'code', 'externalid', 'uuid', 'productuuid', 'categoryid', 'totalstock', 'minimumstock', 'amount', 'userid', 'quantity', 'stock', 'order', 'position']);
+        for (const chave of Object.keys(p)) {
+            const nome = chave.toLowerCase();
+            if (ignoradas.has(nome) || nome.includes('total')) continue;
+            if (!/valor|preco|preço|price|cost|custo|value|unit/.test(nome)) continue;
+            const bruto = p[chave];
+            if (bruto && typeof bruto === 'object') continue;
+            const valor = converterValorMonetario(bruto);
+            if (valor !== null && valor > 0 && valor <= 1000000) return valor;
+        }
+        return null;
     }
 
     // Valor total do produto (unidade × quantidade em estoque)
