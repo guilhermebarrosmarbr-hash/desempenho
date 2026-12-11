@@ -53,7 +53,6 @@
     const filtroCategoria = document.getElementById('filtroCategoria');
     const filtroStatus = document.getElementById('filtroStatus');
     const filtroEstoqueNivel = document.getElementById('filtroEstoqueNivel');
-    const filtroOcultarZerados = document.getElementById('filtroOcultarZerados');
     const btnLimparFiltros = document.getElementById('btnLimparFiltros');
 
     // Tabela e Paginação
@@ -117,18 +116,9 @@
             filtroCategoria.value = 'all';
             filtroStatus.value = 'active';
             filtroEstoqueNivel.value = 'all';
-            if (filtroOcultarZerados) filtroOcultarZerados.checked = false;
             paginaAtual = 1;
             aplicarFiltros();
         });
-
-        // Filtro: ocultar itens com estoque zero
-        if (filtroOcultarZerados) {
-            filtroOcultarZerados.addEventListener('change', () => {
-                paginaAtual = 1;
-                aplicarFiltros();
-            });
-        }
 
         btnPaginaAnt.addEventListener('click', () => {
             if (paginaAtual > 1) {
@@ -281,11 +271,6 @@
                 if (p.totalStock !== 0) return false;
             }
 
-            // 5. Ocultar itens com estoque zero (toggle do checkbox)
-            if (filtroOcultarZerados && filtroOcultarZerados.checked) {
-                if (p.totalStock === 0) return false;
-            }
-
             return true;
         });
 
@@ -293,11 +278,30 @@
         ordenarEExibir();
     }
 
-    // Valor unitário do produto (unitaryValue ou fallback unitaryCost)
+    // Converte valor monetário (número, string "1.234,56", "R$ 50,00" ou invariante) para número.
+    // Retorna null quando ausente/inválido. Reaproveita o BpoMoney oficial (money.js).
+    function converterValorMonetario(valor) {
+        if (valor === null || valor === undefined) return null;
+        if (typeof valor === 'number') return Number.isFinite(valor) ? valor : null;
+        const texto = String(valor).trim();
+        if (!texto) return null;
+        if (window.BpoMoney && typeof window.BpoMoney.toCents === 'function') {
+            return Number(window.BpoMoney.toCents(texto)) / 100;
+        }
+        // Fallback local (pt-BR ou invariante)
+        const limpo = texto.replace(/R\$\s?/gi, '').replace(/\s+/g, '');
+        const normalizado = limpo.includes(',')
+            ? limpo.replace(/\./g, '').replace(',', '.')
+            : limpo;
+        const numero = parseFloat(normalizado);
+        return Number.isFinite(numero) ? numero : null;
+    }
+
+    // Valor unitário do produto (unitaryValue ou fallback unitaryCost), sempre número/null
     function obterValorUnitario(p) {
-        if (p.unitaryValue !== null && p.unitaryValue !== undefined) return p.unitaryValue;
-        if (p.unitaryCost !== null && p.unitaryCost !== undefined) return p.unitaryCost;
-        return null;
+        const valor = converterValorMonetario(p.unitaryValue);
+        if (valor !== null) return valor;
+        return converterValorMonetario(p.unitaryCost);
     }
 
     // Valor total do produto (unidade × quantidade em estoque)
@@ -316,7 +320,7 @@
 
     // Formata valor como moeda brasileira (R$ 1.250,50); retorna '-' quando ausente
     function formatarValorBRL(valor) {
-        if (valor === null || valor === undefined || typeof valor !== 'number') return '-';
+        if (valor === null || valor === undefined || typeof valor !== 'number' || !Number.isFinite(valor)) return '-';
         const negativo = valor < 0;
         const abs = Math.abs(valor);
         const intPart = parseInt(abs, 10).toLocaleString('pt-BR', { useGrouping: true });

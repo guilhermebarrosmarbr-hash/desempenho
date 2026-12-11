@@ -45,6 +45,23 @@ let cacheProdutosMemoria = {
   timestamp: null
 };
 
+/**
+ * Normaliza valor monetário da Auvo (número ou string pt-BR/"R$") para número.
+ * Retorna null quando ausente/inválido.
+ */
+function normalizarValorMonetario(valor) {
+  if (valor === null || valor === undefined) return null;
+  if (typeof valor === 'number') return Number.isFinite(valor) ? valor : null;
+  const texto = String(valor).trim();
+  if (!texto) return null;
+  const limpo = texto.replace(/R\$\s?/gi, '').replace(/\s+/g, '');
+  const normalizado = limpo.includes(',')
+    ? limpo.replace(/\./g, '').replace(',', '.')
+    : limpo;
+  const numero = parseFloat(normalizado);
+  return Number.isFinite(numero) ? numero : null;
+}
+
 function httpsRequest(options, postData = null) {
   return new Promise((resolve, reject) => {
     const req = https.request(options, (res) => {
@@ -250,8 +267,8 @@ async function executarSincronizacaoCompleta() {
           totalStock: typeof p.totalStock === 'number' ? p.totalStock : null,
           minimumStock: typeof p.minimumStock === 'number' ? p.minimumStock : null,
           active: p.active !== false,
-          unitaryValue: p.unitaryValue || null,
-          unitaryCost: p.unitaryCost || null,
+          unitaryValue: normalizarValorMonetario(p.unitaryValue),
+          unitaryCost: normalizarValorMonetario(p.unitaryCost),
           imageUrl: p.imageUrl || null,
           employeesStock: empStockMapeado,
           externalId: p.externalId || null
