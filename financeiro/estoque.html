@@ -199,7 +199,7 @@
 
         <!-- Barra de Filtros e Busca -->
         <section class="finance-card" style="margin-bottom: 24px; padding: 18px 24px;">
-            <div style="display: grid; grid-template-columns: 2fr 1.2fr 1fr 1fr auto; gap: 16px; align-items: flex-end;">
+            <div style="display: grid; grid-template-columns: 2fr 1.2fr 1fr 1fr auto auto; gap: 16px; align-items: flex-end; flex-wrap: wrap;">
                 <div>
                     <label style="font-size: 0.78rem; color: var(--text-muted); display: block; margin-bottom: 6px;">Buscar Produto:</label>
                     <input type="text" id="filtroBusca" class="select-control" placeholder="Buscar por código, nome ou descrição..." style="width: 100%;">
@@ -229,6 +229,13 @@
                         <option value="positive">Apenas com Saldo &gt; 0</option>
                         <option value="zero">Saldo Zerado</option>
                     </select>
+                </div>
+
+                <div style="display: flex; align-items: flex-end;">
+                    <label class="toggle-switch" style="cursor: pointer; display: flex; align-items: center; gap: 8px; font-size: 0.82rem; color: #fff; font-weight: 500;">
+                        <input type="checkbox" id="filtroOcultarZerados" style="width: 18px; height: 18px; accent-color: #3b82f6;">
+                        <span>Ocultar saldo 0</span>
+                    </label>
                 </div>
 
                 <div>
@@ -270,6 +277,8 @@
                             <th style="width: 160px;"><button class="th-sort" data-col="categoryName">Categoria <span class="sort-icon">⇅</span></button></th>
                             <th style="text-align: right; width: 140px;"><button class="th-sort" data-col="totalStock">Qtd em Estoque <span class="sort-icon">⇅</span></button></th>
                             <th style="text-align: right; width: 130px;"><button class="th-sort" data-col="minimumStock">Estoque Mínimo <span class="sort-icon">⇅</span></button></th>
+                            <th style="text-align: right; width: 140px;"><button class="th-sort" data-col="unitaryValue">Valor Unitário <span class="sort-icon">⇅</span></button></th>
+                            <th style="text-align: right; width: 150px;"><button class="th-sort" data-col="totalValue">Valor Total <span class="sort-icon">⇅</span></button></th>
                             <th style="text-align: center; width: 130px;">Com Técnicos</th>
                             <th style="text-align: center; width: 100px;"><button class="th-sort" data-col="active">Situação <span class="sort-icon">⇅</span></button></th>
                             <th style="text-align: center; width: 100px;">Detalhes</th>
@@ -277,7 +286,7 @@
                     </thead>
                     <tbody id="listaEstoqueBody">
                         <tr>
-                            <td colspan="8" style="text-align: center; color: var(--text-muted); padding: 48px;">
+                            <td colspan="10" style="text-align: center; color: var(--text-muted); padding: 48px;">
                                 Carregando produtos e estoque...
                             </td>
                         </tr>
@@ -327,6 +336,14 @@
                     <div>
                         <span style="font-size: 0.75rem; color: var(--text-muted); display: block;">Situação:</span>
                         <span id="modalProdStatus">-</span>
+                    </div>
+                    <div>
+                        <span style="font-size: 0.75rem; color: var(--text-muted); display: block;">Valor Unitário:</span>
+                        <strong id="modalProdValorUnitario" style="color: #fff; font-size: 0.9rem;">-</strong>
+                    </div>
+                    <div>
+                        <span style="font-size: 0.75rem; color: var(--text-muted); display: block;">Valor Total (Estoque):</span>
+                        <strong id="modalProdValorTotal" style="color: #34d399; font-size: 0.9rem;">-</strong>
                     </div>
                 </div>
 

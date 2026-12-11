@@ -53,6 +53,7 @@
     const filtroCategoria = document.getElementById('filtroCategoria');
     const filtroStatus = document.getElementById('filtroStatus');
     const filtroEstoqueNivel = document.getElementById('filtroEstoqueNivel');
+    const filtroOcultarZerados = document.getElementById('filtroOcultarZerados');
     const btnLimparFiltros = document.getElementById('btnLimparFiltros');
 
     // Tabela e Paginação
@@ -116,9 +117,18 @@
             filtroCategoria.value = 'all';
             filtroStatus.value = 'active';
             filtroEstoqueNivel.value = 'all';
+            if (filtroOcultarZerados) filtroOcultarZerados.checked = false;
             paginaAtual = 1;
             aplicarFiltros();
         });
+
+        // Filtro: ocultar itens com estoque zero
+        if (filtroOcultarZerados) {
+            filtroOcultarZerados.addEventListener('change', () => {
+                paginaAtual = 1;
+                aplicarFiltros();
+            });
+        }
 
         btnPaginaAnt.addEventListener('click', () => {
             if (paginaAtual > 1) {
@@ -271,6 +281,11 @@
                 if (p.totalStock !== 0) return false;
             }
 
+            // 5. Ocultar itens com estoque zero (toggle do checkbox)
+            if (filtroOcultarZerados && filtroOcultarZerados.checked) {
+                if (p.totalStock === 0) return false;
+            }
+
             return true;
         });
 
@@ -278,10 +293,41 @@
         ordenarEExibir();
     }
 
+    // Valor unitário do produto (unitaryValue ou fallback unitaryCost)
+    function obterValorUnitario(p) {
+        if (p.unitaryValue !== null && p.unitaryValue !== undefined) return p.unitaryValue;
+        if (p.unitaryCost !== null && p.unitaryCost !== undefined) return p.unitaryCost;
+        return null;
+    }
+
+    // Valor total do produto (unidade × quantidade em estoque)
+    function obterValorTotal(p) {
+        const uv = obterValorUnitario(p);
+        if (uv === null || typeof p.totalStock !== 'number') return null;
+        return uv * p.totalStock;
+    }
+
+    // Valor de ordenação para uma coluna
+    function valorParaOrdenacao(p, col) {
+        if (col === 'unitaryValue') return obterValorUnitario(p);
+        if (col === 'totalValue') return obterValorTotal(p);
+        return p[col];
+    }
+
+    // Formata valor como moeda brasileira (R$ 1.250,50); retorna '-' quando ausente
+    function formatarValorBRL(valor) {
+        if (valor === null || valor === undefined || typeof valor !== 'number') return '-';
+        const negativo = valor < 0;
+        const abs = Math.abs(valor);
+        const intPart = parseInt(abs, 10).toLocaleString('pt-BR', { useGrouping: true });
+        const decPart = Math.round((abs % 1) * 100).toString().padStart(2, '0');
+        return negativo ? '-R$ ' + intPart + ',' + decPart : 'R$ ' + intPart + ',' + decPart;
+    }
+
     function ordenarEExibir() {
         produtosFiltrados.sort((a, b) => {
-            let valA = a[colunaOrdenacao];
-            let valB = b[colunaOrdenacao];
+            let valA = valorParaOrdenacao(a, colunaOrdenacao);
+            let valB = valorParaOrdenacao(b, colunaOrdenacao);
 
             // Trata nulos
             if (valA === null || valA === undefined) valA = -999999;
@@ -326,7 +372,7 @@
         if (total === 0) {
             listaEstoqueBody.innerHTML = `
                 <tr>
-                    <td colspan="8" style="text-align: center; color: var(--text-muted); padding: 48px;">
+                    <td colspan="10" style="text-align: center; color: var(--text-muted); padding: 48px;">
                         Nenhum produto encontrado com os filtros selecionados.
                     </td>
                 </tr>
@@ -388,6 +434,10 @@
                 ? '<span class="badge badge-success" style="font-size:0.75rem;">Ativo</span>'
                 : '<span class="badge badge-warning" style="font-size:0.75rem;">Inativo</span>';
 
+            // Valores monetários: unitário (Auvo) e total = unitário × qtd em estoque
+            const valorUnitarioFormatado = formatarValorBRL(obterValorUnitario(p));
+            const valorTotalFormatado = formatarValorBRL(obterValorTotal(p));
+
             return `
                 <tr style="${isAbaixoMinimo ? 'background: rgba(239, 68, 68, 0.03);' : ''}">
                     <td style="font-family: monospace; font-weight: 600; color: #fff;">${codExibicao}</td>
@@ -398,6 +448,8 @@
                     <td><span style="color: var(--text-secondary); font-size:0.82rem;">${catExibicao}</span></td>
                     <td style="text-align: right;">${estoqueBadge}</td>
                     <td style="text-align: right;">${minStockBadge}</td>
+                    <td style="text-align: right;">${valorUnitarioFormatado}</td>
+                    <td style="text-align: right;">${valorTotalFormatado}</td>
                     <td style="text-align: center;">${tecnicosBadge}</td>
                     <td style="text-align: center;">${statusBadge}</td>
                     <td style="text-align: center;">
@@ -433,6 +485,8 @@
         document.getElementById('modalProdCategoria').textContent = prod.categoryName || 'Não informada';
         document.getElementById('modalProdEstoqueTotal').textContent = typeof prod.totalStock === 'number' ? prod.totalStock : 'Não informado';
         document.getElementById('modalProdEstoqueMin').textContent = typeof prod.minimumStock === 'number' ? prod.minimumStock : 'Não informado';
+        document.getElementById('modalProdValorUnitario').textContent = formatarValorBRL(obterValorUnitario(prod));
+        document.getElementById('modalProdValorTotal').textContent = formatarValorBRL(obterValorTotal(prod));
         document.getElementById('modalProdStatus').innerHTML = prod.active 
             ? '<span class="badge badge-success">Ativo</span>' 
             : '<span class="badge badge-warning">Inativo</span>';
