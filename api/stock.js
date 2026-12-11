@@ -267,6 +267,7 @@ async function executarSincronizacaoCompleta() {
   let totalProcessado = 0;
   let totalPaginas = 0;
   const todosProdutos = [];
+  const amostrasBrutas = [];
 
   try {
     // 1. Busca categorias e colaboradores em paralelo
@@ -296,6 +297,14 @@ async function executarSincronizacaoCompleta() {
       const meta = res.data.result.pagedSearchReturnData || {};
 
       for (const p of entityList) {
+        // Amostra bruta (diagnóstico): guarda até 3 produtos, priorizando um com preço localizado
+        if (amostrasBrutas.length < 3) {
+          amostrasBrutas.push(p);
+        } else if (extrairValorUnitario(p) !== null) {
+          const idxSemPreco = amostrasBrutas.findIndex(a => extrairValorUnitario(a) === null);
+          if (idxSemPreco >= 0) amostrasBrutas[idxSemPreco] = p;
+        }
+
         // Mapeia os dados do produto preservando integridade
         const catNome = catMap.get(p.categoryId) || (p.categoryName || 'Não informada');
         
@@ -343,6 +352,7 @@ async function executarSincronizacaoCompleta() {
       produtos: todosProdutos,
       categorias: categorias,
       usuarios: usuarios,
+      amostrasBrutas: amostrasBrutas,
       timestamp: new Date().toISOString()
     };
 
@@ -409,6 +419,20 @@ async function handler(req, res) {
         isSyncing: syncEmProgresso,
         lastSync: ultimaSincronizacao,
         totalCached: cacheProdutosMemoria.produtos.length
+      });
+    }
+
+    // Ação DEBUG (temporária — remover após identificar o campo de preço):
+    // expõe 3 amostras brutas da Auvo para diagnóstico do schema real.
+    if (action === 'debug') {
+      if (cacheProdutosMemoria.produtos.length === 0 && !syncEmProgresso) {
+        try { await executarSincronizacaoCompleta(); } catch (e) { /* segue com o que houver */ }
+      }
+      return res.status(200).json({
+        success: true,
+        debugAmostras: cacheProdutosMemoria.amostrasBrutas || [],
+        debugChaves: (cacheProdutosMemoria.amostrasBrutas && cacheProdutosMemoria.amostrasBrutas[0])
+          ? Object.keys(cacheProdutosMemoria.amostrasBrutas[0]) : []
       });
     }
 
