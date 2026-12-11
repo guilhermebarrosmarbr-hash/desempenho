@@ -278,43 +278,35 @@
         ordenarEExibir();
     }
 
-    // Converte valor monetário (número, string "1.234,56", "R$ 50,00" ou invariante) para número.
-    // Retorna null quando ausente/inválido. Reaproveita o BpoMoney oficial (money.js).
+    // Converte valor monetário da Auvo para número.
+    // A Auvo envia strings invariantes com cifrão: "$418.50", "$0.39".
+    // Também aceita pt-BR ("R$ 1.234,56") e número puro. Retorna null quando ausente/inválido.
     function converterValorMonetario(valor) {
         if (valor === null || valor === undefined) return null;
         if (typeof valor === 'number') return Number.isFinite(valor) ? valor : null;
-        const texto = String(valor).trim();
+        let texto = String(valor).trim();
         if (!texto) return null;
-        if (window.BpoMoney && typeof window.BpoMoney.toCents === 'function') {
-            return Number(window.BpoMoney.toCents(texto)) / 100;
+        texto = texto.replace(/R\$/gi, '').replace(/\$/g, '').replace(/\s+/g, '');
+        if (!texto) return null;
+        let normalizado = texto;
+        if (texto.includes(',') && texto.includes('.')) {
+            normalizado = texto.lastIndexOf('.') > texto.lastIndexOf(',')
+                ? texto.replace(/,/g, '') // invariante: 1,234.56
+                : texto.replace(/\./g, '').replace(',', '.'); // pt-BR: 1.234,56
+        } else if (texto.includes(',')) {
+            normalizado = texto.replace(',', '.'); // pt-BR: 89,90
         }
-        // Fallback local (pt-BR ou invariante)
-        const limpo = texto.replace(/R\$\s?/gi, '').replace(/\s+/g, '');
-        const normalizado = limpo.includes(',')
-            ? limpo.replace(/\./g, '').replace(',', '.')
-            : limpo;
         const numero = parseFloat(normalizado);
         return Number.isFinite(numero) ? numero : null;
     }
 
-    // Valor unitário do produto (unitaryValue ou fallback unitaryCost), sempre número/null
+    // Valor unitário do produto: unitaryValue da Auvo ("$418.50") com fallback
+    // para unitaryCost ("$270.00") quando ausente/zerado. Retorna número > 0 ou null.
     function obterValorUnitario(p) {
-        // Tenta os nomes conhecidos; por último, varre chaves com nome de preço/valor
-        const candidatos = ['unitaryValue', 'unitaryCost', 'unitValue', 'unitCost', 'salePrice', 'sellingPrice', 'price', 'value', 'cost', 'valor', 'preco', 'preço'];
-        for (const campo of candidatos) {
-            const valor = converterValorMonetario(p[campo]);
-            if (valor !== null && valor > 0) return valor;
-        }
-        const ignoradas = new Set(['id', 'code', 'externalid', 'uuid', 'productuuid', 'categoryid', 'totalstock', 'minimumstock', 'amount', 'userid', 'quantity', 'stock', 'order', 'position']);
-        for (const chave of Object.keys(p)) {
-            const nome = chave.toLowerCase();
-            if (ignoradas.has(nome) || nome.includes('total')) continue;
-            if (!/valor|preco|preço|price|cost|custo|value|unit/.test(nome)) continue;
-            const bruto = p[chave];
-            if (bruto && typeof bruto === 'object') continue;
-            const valor = converterValorMonetario(bruto);
-            if (valor !== null && valor > 0 && valor <= 1000000) return valor;
-        }
+        const valor = converterValorMonetario(p.unitaryValue);
+        if (valor !== null && valor > 0) return valor;
+        const custo = converterValorMonetario(p.unitaryCost);
+        if (custo !== null && custo > 0) return custo;
         return null;
     }
 

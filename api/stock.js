@@ -46,69 +46,38 @@ let cacheProdutosMemoria = {
 };
 
 /**
- * Normaliza valor monetário da Auvo (número ou string pt-BR/"R$") para número.
- * Retorna null quando ausente/inválido.
+ * Normaliza valor monetário da Auvo para número.
+ * A Auvo envia strings invariantes com cifrão: "$418.50", "$0.39".
+ * Também aceita pt-BR ("R$ 1.234,56") e número puro. Retorna null quando ausente/inválido.
  */
 function normalizarValorMonetario(valor) {
   if (valor === null || valor === undefined) return null;
   if (typeof valor === 'number') return Number.isFinite(valor) ? valor : null;
-  const texto = String(valor).trim();
+  let texto = String(valor).trim();
   if (!texto) return null;
-  const limpo = texto.replace(/R\$\s?/gi, '').replace(/\s+/g, '');
-  const normalizado = limpo.includes(',')
-    ? limpo.replace(/\./g, '').replace(',', '.')
-    : limpo;
+  texto = texto.replace(/R\$/gi, '').replace(/\$/g, '').replace(/\s+/g, '');
+  if (!texto) return null;
+  let normalizado = texto;
+  if (texto.includes(',') && texto.includes('.')) {
+    normalizado = texto.lastIndexOf('.') > texto.lastIndexOf(',')
+      ? texto.replace(/,/g, '') // invariante: 1,234.56
+      : texto.replace(/\./g, '').replace(',', '.'); // pt-BR: 1.234,56
+  } else if (texto.includes(',')) {
+    normalizado = texto.replace(',', '.'); // pt-BR: 89,90
+  }
   const numero = parseFloat(normalizado);
   return Number.isFinite(numero) ? numero : null;
 }
 
-// Campos candidatos ao valor unitário/preço no payload da Auvo (ordem de preferência)
-const CAMPOS_VALOR_UNITARIO = [
-  'unitaryValue', 'unitaryCost', 'unitValue', 'unitCost',
-  'salePrice', 'sellingPrice', 'price', 'value', 'cost', 'valor', 'preco', 'preço'
-];
-
-// Chaves que nunca representam preço (evita falso positivo na varredura)
-const CHAVES_IGNORADAS_VALOR = new Set([
-  'id', 'code', 'externalid', 'uuid', 'productuuid', 'categoryid', 'totalstock',
-  'minimumstock', 'amount', 'userid', 'quantity', 'stock', 'order', 'position'
-]);
-
-// Diagnóstico (log de servidor): registra uma vez o nome do campo de preço localizado.
-// Não expõe valores nem chaves na resposta da API.
-let diagnosticoPrecoRegistrado = false;
-let falhasSemPreco = 0;
-function registrarDiagnosticoPreco(campoEncontrado, chaves) {
-  if (diagnosticoPrecoRegistrado) return;
-  diagnosticoPrecoRegistrado = true;
-  console.log('[stock] Campo de valor unitário Auvo:', campoEncontrado || '(não localizado)', '| chaves do produto:', chaves.join(', '));
-}
-
 /**
- * Localiza o valor unitário no produto bruto da Auvo.
- * 1) Tenta os nomes conhecidos; 2) varre chaves cujo nome sugere preço/valor
- *    (valor, preco, price, custo, value, unit...), ignorando IDs/estoques/totais.
- * Retorna número > 0 ou null.
+ * Valor unitário do produto: unitaryValue da Auvo ("$418.50") com fallback
+ * para unitaryCost ("$270.00") quando ausente/zerado. Retorna número > 0 ou null.
  */
 function extrairValorUnitario(p) {
-  for (const campo of CAMPOS_VALOR_UNITARIO) {
-    const valor = normalizarValorMonetario(p[campo]);
-    if (valor !== null && valor > 0) return valor;
-  }
-  for (const chave of Object.keys(p)) {
-    const nome = chave.toLowerCase();
-    if (CHAVES_IGNORADAS_VALOR.has(nome) || nome.includes('total')) continue;
-    if (!/valor|preco|preço|price|cost|custo|value|unit/.test(nome)) continue;
-    const bruto = p[chave];
-    if (typeof bruto === 'object' || typeof bruto === 'boolean') continue;
-    const valor = normalizarValorMonetario(bruto);
-    if (valor !== null && valor > 0 && valor <= 1000000) {
-      registrarDiagnosticoPreco(chave, Object.keys(p));
-      return valor;
-    }
-  }
-  falhasSemPreco++;
-  if (falhasSemPreco >= 5) registrarDiagnosticoPreco(null, Object.keys(p));
+  const valor = normalizarValorMonetario(p.unitaryValue);
+  if (valor !== null && valor > 0) return valor;
+  const custo = normalizarValorMonetario(p.unitaryCost);
+  if (custo !== null && custo > 0) return custo;
   return null;
 }
 
@@ -267,7 +236,6 @@ async function executarSincronizacaoCompleta() {
   let totalProcessado = 0;
   let totalPaginas = 0;
   const todosProdutos = [];
-  const amostrasBrutas = [];
 
   try {
     // 1. Busca categorias e colaboradores em paralelo
@@ -297,14 +265,6 @@ async function executarSincronizacaoCompleta() {
       const meta = res.data.result.pagedSearchReturnData || {};
 
       for (const p of entityList) {
-        // Amostra bruta (diagnóstico): guarda até 3 produtos, priorizando um com preço localizado
-        if (amostrasBrutas.length < 3) {
-          amostrasBrutas.push(p);
-        } else if (extrairValorUnitario(p) !== null) {
-          const idxSemPreco = amostrasBrutas.findIndex(a => extrairValorUnitario(a) === null);
-          if (idxSemPreco >= 0) amostrasBrutas[idxSemPreco] = p;
-        }
-
         // Mapeia os dados do produto preservando integridade
         const catNome = catMap.get(p.categoryId) || (p.categoryName || 'Não informada');
         
@@ -352,7 +312,6 @@ async function executarSincronizacaoCompleta() {
       produtos: todosProdutos,
       categorias: categorias,
       usuarios: usuarios,
-      amostrasBrutas: amostrasBrutas,
       timestamp: new Date().toISOString()
     };
 
@@ -419,20 +378,6 @@ async function handler(req, res) {
         isSyncing: syncEmProgresso,
         lastSync: ultimaSincronizacao,
         totalCached: cacheProdutosMemoria.produtos.length
-      });
-    }
-
-    // Ação DEBUG (temporária — remover após identificar o campo de preço):
-    // expõe 3 amostras brutas da Auvo para diagnóstico do schema real.
-    if (action === 'debug') {
-      if (cacheProdutosMemoria.produtos.length === 0 && !syncEmProgresso) {
-        try { await executarSincronizacaoCompleta(); } catch (e) { /* segue com o que houver */ }
-      }
-      return res.status(200).json({
-        success: true,
-        debugAmostras: cacheProdutosMemoria.amostrasBrutas || [],
-        debugChaves: (cacheProdutosMemoria.amostrasBrutas && cacheProdutosMemoria.amostrasBrutas[0])
-          ? Object.keys(cacheProdutosMemoria.amostrasBrutas[0]) : []
       });
     }
 
