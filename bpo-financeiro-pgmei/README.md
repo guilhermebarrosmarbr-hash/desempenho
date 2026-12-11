@@ -1,4 +1,4 @@
-# BPO Financeiro &bull; Módulo 02: Consulta DAS MEI em Lote (PGMEI)
+# BPO Financeiro &bull; Módulo 01: Consulta DAS MEI em Lote (PGMEI)
 
 Sistema automatizado com Playwright para consulta da situação fiscal do DAS de prestadores MEI no portal oficial da Receita Federal (PGMEI), com captura de evidências visuais completas e exportação em lote.
 

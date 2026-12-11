@@ -4,7 +4,7 @@ import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 
 /**
- * Configuração centralizada do Módulo 02.
+ * Configuração centralizada do Módulo 01.
  *
  * Toda a leitura de `process.env` e todo o cálculo de caminhos de disco
  * acontece aqui, deixando os demais módulos livres de efeitos colaterais

@@ -7,8 +7,8 @@ Sistema integrado para gestão operacional e financeira do PMOC (Plano de Manute
 ## 🏛️ Módulos do Sistema
 
 ### 1. Operacional & Relatórios PMOC
-- **Módulo 01 (`medicao.html`):** Medição Semanal PMOC com gráficos de desempenho, tabela financeira analítica, importação de planilhas e exportação PDF A4.
-- **Módulo 02 (`bpo-financeiro-pgmei`):** Robô de consulta e processamento em lote de DASN-SIMEI via Playwright e fila FIFO.
+- **Módulo 01 (`bpo-financeiro-pgmei`):** Robô de consulta e processamento em lote de DASN-SIMEI via Playwright e fila FIFO.
+- **Módulo 02 (`medicao.html`):** Medição Semanal PMOC com gráficos de desempenho, tabela financeira analítica, importação de planilhas e exportação PDF A4.
 - **Módulo 03 (`medicao_mensal.html`):** Apuração de Desempenho Mensal com reconciliação vertical de tarefas (preventivas, corretivas, EPIs e ferramentas).
 
 ### 2. BPO Financeiro
