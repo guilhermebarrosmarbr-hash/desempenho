@@ -39,22 +39,18 @@
             </div>
 
             <div>
-                <label for="inputCompetencia" style="font-size: 0.75rem; color: var(--text-muted); display: block;">Competência:</label>
+                <label for="inputCompetencia" style="font-size: 0.75rem; color: var(--text-muted); display: block;">Período de Recebimento:</label>
                 <input type="month" id="inputCompetencia" class="select-control" style="color-scheme: dark;">
             </div>
         </div>
     </header>
 
     <main class="layout-container">
-        <!-- Métricas Rápidas -->
+        <!-- Métricas Rápidas (totais das Locações Recebidas no período) -->
         <section class="metrics-grid">
             <div class="metric-card primary">
-                <div class="metric-label">Aluguéis Faturados</div>
+                <div class="metric-label">Aluguéis Recebidos</div>
                 <div class="metric-value" id="valAlugueisBruto">R$ 0,00</div>
-            </div>
-            <div class="metric-card danger">
-                <div class="metric-label">Aluguéis Não Faturados</div>
-                <div class="metric-value" id="valAlugueisAbertos">R$ 0,00</div>
             </div>
             <div class="metric-card warning">
                 <div class="metric-label">Total de Honorários</div>
@@ -74,56 +70,14 @@
                 <button class="btn btn-secondary" id="btnGerenciarContratos">📋 Contratos</button>
                 <button class="btn btn-secondary" id="btnParticipantesSocios">👥 Sócios</button>
             </div>
-            <a href="inadimplencia.html" class="btn btn-secondary btn-sm">Módulo 09: Inadimplência &rarr;</a>
         </div>
 
-        <!-- Gestão de Locações — Tabela no estilo planilha (Competência de Faturamento) -->
-        <section class="finance-card" style="overflow-x:auto; margin-bottom: 24px;">
-            <div class="card-header">
-                <div>
-                    <h2 class="card-title">Gestão de Locações — Competência de Faturamento</h2>
-                    <p class="card-subtitle">Visão consolidada por contrato com distribuição de cotas da competência selecionada</p>
-                </div>
-            </div>
-
-            <div style="overflow-x:auto; width:100%;">
-                <table id="tabelaGestaoLocacoes" style="width:100%; border-collapse:collapse; font-size:0.82rem; white-space:nowrap; min-width:900px;">
-                    <thead id="tabelaGestaoLocacoesHead">
-                        <tr style="background:#111827; color:#9ca3af; text-transform:uppercase; font-size:0.72rem; letter-spacing:0.05em;">
-                            <th style="padding:10px 10px; text-align:center; border-bottom:2px solid rgba(255,255,255,0.1);">DOC / Nº</th>
-                            <th style="padding:10px 10px; text-align:left; border-bottom:2px solid rgba(255,255,255,0.1); position:sticky; left:0; background:#111827; z-index:2;">Contrato</th>
-                            <th style="padding:10px 10px; text-align:center; border-bottom:2px solid rgba(255,255,255,0.1);">Vencimento</th>
-                            <th style="padding:10px 10px; text-align:right; border-bottom:2px solid rgba(255,255,255,0.1);">Valor Total</th>
-                            <th style="padding:10px 10px; text-align:right; border-bottom:2px solid rgba(255,255,255,0.1);">IPTU</th>
-                            <th style="padding:10px 10px; text-align:right; border-bottom:2px solid rgba(255,255,255,0.1);">Desconto</th>
-                            <th style="padding:10px 10px; text-align:right; border-bottom:2px solid rgba(255,255,255,0.1);">Juros/Multa</th>
-                            <th style="padding:10px 10px; text-align:right; border-bottom:2px solid rgba(255,255,255,0.1);">Total de Impostos (DAS)</th>
-                            <th style="padding:10px 10px; text-align:right; border-bottom:2px solid rgba(255,255,255,0.1);">Jurídico</th>
-                            <th style="padding:10px 10px; text-align:right; border-bottom:2px solid rgba(255,255,255,0.1);">Honorários</th>
-                            <th style="padding:10px 10px; text-align:right; border-bottom:2px solid rgba(255,255,255,0.1); font-weight:700; color:#fff;">Valor Líquido</th>
-                            <!-- colunas de sócios inseridas dinamicamente pelo JS -->
-                            <th style="padding:10px 10px; text-align:center; border-bottom:2px solid rgba(255,255,255,0.1);">Status</th>
-                            <th style="padding:10px 10px; text-align:center; border-bottom:2px solid rgba(255,255,255,0.1);">Recebimento</th>
-                        </tr>
-                    </thead>
-                    <tbody id="listaDistribuicoesBody">
-                        <tr>
-                            <td colspan="12" style="text-align:center; color:#6b7280; padding:40px;">
-                                Nenhum contrato processado para esta competência.
-                            </td>
-                        </tr>
-                    </tbody>
-                    <tfoot id="tabelaGestaoLocacoesFoot"></tfoot>
-                </table>
-            </div>
-        </section>
-
-        <!-- Segunda Tabela: Locações Recebidas na Competência (Regime de Caixa) -->
+        <!-- Locações Recebidas no Período de Recebimento (Regime de Caixa) -->
         <section class="finance-card" style="overflow-x:auto;">
             <div class="card-header">
                 <div>
                     <h2 class="card-title" id="tituloTabelaCaixa">Locações Recebidas no Período (Regime de Caixa)</h2>
-                    <p class="card-subtitle">Lançamentos recebidos/liquidados na competência, independente do mês de faturamento original</p>
+                    <p class="card-subtitle">Lançamentos recebidos/liquidados no período de recebimento selecionado, independente do mês de faturamento original</p>
                 </div>
             </div>
 

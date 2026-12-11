@@ -1,8 +1,9 @@
 // ==============================================================================
 // locacoes.js — Lógica do Módulo 08 (Locações e Rateio Societário Ybox)
+// Filtro principal por Período de Recebimento (regime de caixa), igual ao Módulo 06.
 // Dois tipos de repasse: Honorários (taxa adm sobre o bruto) e Cotas (% do líquido)
-// IPTU: lido dos billing_documents de locação do período (campo tax_details.iptu_valor)
-// DAS:  lido dos billing_documents de locação do período (campo tax_details.das_valor)
+// IPTU: lido dos billing_documents de locação recebidos (campo tax_details.iptu_valor)
+// DAS:  lido dos billing_documents de locação recebidos (campo tax_details.das_valor / imposto_apurado)
 // ==============================================================================
 
 (function() {
@@ -16,19 +17,14 @@
     let cotasForm = [];         // estado local das cotas no formulário do contrato
     let todosContratos = [];    // contracts[] de todas as empresas (para o select de imóvel)
 
-    // Cache de métricas calculadas pela Tabela 1 (para os cards do topo)
-    let _metricasTabela1 = { bruto: 0n, abertos: 0n, honorarios: 0n, cotas: 0n };
+    // DOM (inputCompetencia = Período de Recebimento, regime de caixa — igual ao Módulo 06)
+    const selectEmpresa    = document.getElementById('selectEmpresa');
+    const inputCompetencia = document.getElementById('inputCompetencia');
 
-    // DOM
-    const selectEmpresa          = document.getElementById('selectEmpresa');
-    const inputCompetencia       = document.getElementById('inputCompetencia');
-    const listaDistribuicoesBody = document.getElementById('listaDistribuicoesBody');
-
-    // Métricas
-    const valAlugueisBruto  = document.getElementById('valAlugueisBruto');
-    const valAlugueisAbertos = document.getElementById('valAlugueisAbertos');
-    const valHonorarios     = document.getElementById('valHonorarios');
-    const valTotalCotas     = document.getElementById('valTotalCotas');
+    // Métricas (totais das Locações Recebidas no período)
+    const valAlugueisBruto = document.getElementById('valAlugueisBruto');
+    const valHonorarios    = document.getElementById('valHonorarios');
+    const valTotalCotas    = document.getElementById('valTotalCotas');
 
     // Modais
     const modalSocios          = document.getElementById('modalSocios');
@@ -89,14 +85,6 @@
 
         const formContrato = document.getElementById('formContratoLocacao');
         if (formContrato) formContrato.addEventListener('submit', salvarContratoLocacao);
-
-        // Delegate: quitar repasse
-        if (listaDistribuicoesBody) {
-            listaDistribuicoesBody.addEventListener('click', (e) => {
-                const btn = e.target.closest('.btn-quitar-repasse');
-                if (btn) window.quitarDistribuicao(btn.dataset.id);
-            });
-        }
 
         // Carrega dados após registrar todos os listeners
         try {
@@ -200,15 +188,6 @@
         }
     };
 
-    // Calcula o mês de caixa correspondente à competência faturada:
-    // Ex: Competência de Setembro (2026-09) apura os pagamentos em Outubro (2026-10);
-    //     Competência de Outubro (2026-10) apura os pagamentos em Novembro (2026-11).
-    function obterMesCaixaDaCompetencia(comp) {
-        if (!comp || !comp.includes('-')) return comp;
-        const [ano, mes] = comp.split('-').map(Number);
-        const prox = new Date(ano, mes, 1);
-        return `${prox.getFullYear()}-${String(prox.getMonth() + 1).padStart(2, '0')}`;
-    }
     // =========================================================================
     // FILTRAR CONTRATOS POR EMPRESA LOCATÁRIA
     // Popula o select de contrato/imóvel com os contratos da empresa selecionada
@@ -295,7 +274,7 @@
                 { method: 'GET' }
             ) || [];
 
-            // 5. Distribuições da competência (filtradas pelos imóveis da empresa — company_id não existe em rental_distributions)
+            // 5. Distribuições do período de recebimento (filtradas pelos imóveis da empresa — company_id não existe em rental_distributions)
             if (imoveis.length > 0) {
                 const idsImov = imoveis.map(i => i.id).join(',');
                 distribuicoes = await window.BpoSupabase.request(
@@ -314,8 +293,9 @@
     }
 
     // =========================================================================
-    // BUSCAR DADOS DOS BILLING_DOCUMENTS DO PERÍODO
-    // Retorna { mapCompetencia, docsCaixa }
+    // BUSCAR DADOS DOS BILLING_DOCUMENTS RECEBIDOS NO PERÍODO (REGIME DE CAIXA)
+    // Retorna { docsCaixa } — documentos de locação cuja data de recebimento cai no
+    // Período de Recebimento selecionado (igual ao Módulo 06 — Comissões)
     // =========================================================================
 
     /**
@@ -487,8 +467,18 @@
         }
     }
 
+    // Extrai o mês (aaaa-mm) de uma data de recebimento, aceitando ISO (aaaa-mm-dd)
+    // ou formato brasileiro (dd/mm/aaaa) — mesmo critério do Módulo 06 (comissoes.js).
+    function extrairMesAnoIso(dataStr) {
+        if (!dataStr) return '';
+        const s = String(dataStr).trim();
+        if (/^\d{4}-\d{2}/.test(s)) return s.slice(0, 7);
+        const parts = s.split('/');
+        if (parts.length === 3) return `${parts[2]}-${parts[1].padStart(2, '0')}`;
+        return '';
+    }
+
     async function buscarDeducoesDoFaturamento() {
-        const mapImovel = new Map();
         const docsCaixa = [];
         try {
             // Busca todos os billing_documents da empresa (sem cancelados)
@@ -539,10 +529,12 @@
                 // Apenas documentos de locação
                 if (!td.is_locacao && d.document_type !== 'locacao') return;
 
-                // Status de recebimento
+                // Data de recebimento (mesmo critério do Módulo 06 — Comissões)
                 const dataRec = td.payment_date || d.payment_date || d.receipt_date || null;
-                const mesRec = dataRec ? String(dataRec).slice(0, 7) : '';
-                const recebido = !!dataRec && d.status === 'paid';
+                const mesRec = extrairMesAnoIso(dataRec);
+
+                // Regime de caixa: só entram documentos recebidos no Período de Recebimento selecionado
+                if (mesRec !== competenciaAtiva) return;
 
                 // Localiza contrato de locação vinculado ao documento
                 let contrato = contratosLocacao.find(c => c.id === d.contract_id);
@@ -566,52 +558,8 @@
                 // Lê tax_details.imposto_apurado. Fallback: recalcula via BpoTaxEngine se ainda não apurado.
                 const dasTotalCents = obterValorImpostosDoc(d, td, fatTotalCents, rbt12Empresa, aliqIrpjServPlanilha, aliqCsllServPlanilha, fatTotalEmpresaMesNum);
 
-                // 1. Mapa da Competência de Faturamento
-                if (d.competence_month === competenciaAtiva && contrato) {
-                    const propId = contrato.property_id;
-                    if (!mapImovel.has(propId)) {
-                        mapImovel.set(propId, {
-                            docNumber:       d.document_number || null,
-                            grossCents:      null,
-                            rawGrossCents:   0n,
-                            extrasCents:     0n,
-                            iptuCents:       0n,
-                            dasCents:        0n,
-                            jurosMult:       0n,
-                            descontoCents:   0n,
-                            dataRecebimento: null,
-                            dataVencimento:  d.due_date || null,
-                            recebido:        false,
-                            contract_id:     contrato.id
-                        });
-                    }
-
-                    const entry = mapImovel.get(propId);
-                    if (d.document_number) entry.docNumber = d.document_number;
-                    entry.recebido = recebido;
-                    if (dataRec) {
-                        entry.dataRecebimento = String(dataRec).slice(0, 10);
-                        entry.mesRecebimento = String(dataRec).slice(0, 7);
-                    }
-                    if (d.due_date) entry.dataVencimento = d.due_date;
-
-                    entry.grossCents    = fatTotalCents;
-                    entry.rawGrossCents = window.BpoMoney.toCents(d.gross_amount || 0);
-                    if (td.extras) entry.extrasCents += window.BpoMoney.toCents(td.extras);
-                    if (td.iptu_valor) entry.iptuCents += window.BpoMoney.toCents(td.iptu_valor);
-                    entry.dasCents += dasTotalCents;
-
-                    const jurosV = td.juros_valor || td.juros || 0;
-                    const multaV = td.multa_valor || td.multa || 0;
-                    entry.jurosMult += window.BpoMoney.toCents(jurosV) + window.BpoMoney.toCents(multaV);
-
-                    const descV = td.desconto_valor || td.desconto || d.discounts || 0;
-                    entry.descontoCents += window.BpoMoney.toCents(descV);
-                }
-
-                // 2. Regime de Caixa: documentos recebidos no mês subsequente à competência
-                const mesCaixaAlvo = obterMesCaixaDaCompetencia(competenciaAtiva);
-                if (recebido && mesRec === mesCaixaAlvo) {
+                // Regime de caixa: documento de locação recebido no Período de Recebimento selecionado
+                {
                     const iptuC = td.iptu_valor ? window.BpoMoney.toCents(td.iptu_valor) : 0n;
                     const extrasC = td.extras ? window.BpoMoney.toCents(td.extras) : 0n;
                     const jurosV = td.juros_valor || td.juros || 0;
@@ -639,62 +587,52 @@
         } catch (e) {
             console.warn('Aviso: não foi possível buscar deduções do faturamento:', e);
         }
-        return { mapCompetencia: mapImovel, docsCaixa };
+        return { docsCaixa };
     }
 
     // =========================================================================
     // MÉTRICAS
     // =========================================================================
-    function renderizarMetricas() {
-        // Os totais são calculados pela Tabela 1 (renderizarTabelas) e armazenados em _metricasTabela1.
-        // Card 1: Aluguéis Faturados = soma de Valor Bruto de todos os contratos da competência
-        // Card 2: Aluguéis Não Faturados = soma de Valor Bruto dos contratos "Em Aberto" (não pagos)
-        // Card 3: Total de Honorários = soma da coluna Honorários da Tabela 1
-        // Card 4: Total de Cotas = soma de todas as colunas de sócios da Tabela 1
-        if (valAlugueisBruto)  valAlugueisBruto.textContent  = window.BpoMoney.formatBRL(_metricasTabela1.bruto);
-        if (valAlugueisAbertos) valAlugueisAbertos.textContent = window.BpoMoney.formatBRL(_metricasTabela1.abertos);
-        if (valHonorarios)     valHonorarios.textContent     = window.BpoMoney.formatBRL(_metricasTabela1.honorarios);
-        if (valTotalCotas)     valTotalCotas.textContent     = window.BpoMoney.formatBRL(_metricasTabela1.cotas);
+    function renderizarMetricas(totais) {
+        // Totais das Locações Recebidas no Período de Recebimento (tabela de caixa):
+        // Card 1: Aluguéis Recebidos = soma da coluna Valor Total
+        // Card 2: Total de Honorários = soma da coluna Honorários
+        // Card 3: Total de Cotas = soma de todas as colunas de sócios
+        const t = totais || {};
+        if (valAlugueisBruto) valAlugueisBruto.textContent = window.BpoMoney.formatBRL(t.bruto || 0n);
+        if (valHonorarios)    valHonorarios.textContent    = window.BpoMoney.formatBRL(t.honorarios || 0n);
+        if (valTotalCotas)    valTotalCotas.textContent    = window.BpoMoney.formatBRL(t.cotas || 0n);
     }
 
     // =========================================================================
-    // TABELAS DE GESTÃO DE LOCAÇÕES (Competência de Faturamento + Regime de Caixa)
+    // TABELA DE GESTÃO DE LOCAÇÕES RECEBIDAS (Regime de Caixa — Período de Recebimento)
     // =========================================================================
     async function renderizarExtrato() {
-        const tbody = document.getElementById('listaDistribuicoesBody');
-        const thead = document.getElementById('tabelaGestaoLocacoesHead');
-        const tfoot = document.getElementById('tabelaGestaoLocacoesFoot');
-
         const tbodyCaixa = document.getElementById('listaCaixaBody');
         const theadCaixa = document.getElementById('tabelaLocacoesCaixaHead');
         const tfootCaixa = document.getElementById('tabelaLocacoesCaixaFoot');
         const tituloCaixa = document.getElementById('tituloTabelaCaixa');
 
-        if (!tbody) return;
+        if (!tbodyCaixa) return;
 
-        // Atualiza título da tabela de caixa com o mês de pagamento correspondente
+        // Atualiza título da tabela com o Período de Recebimento selecionado (regime de caixa)
         if (tituloCaixa && competenciaAtiva) {
-            const mesCaixaAlvo = obterMesCaixaDaCompetencia(competenciaAtiva);
-            const [anoC, mesC] = mesCaixaAlvo.split('-');
+            const [anoC, mesC] = competenciaAtiva.split('-');
             const nomesMeses = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
             const nomeMesC = nomesMeses[parseInt(mesC, 10) - 1] || mesC;
-            tituloCaixa.textContent = `Locações Recebidas em ${nomeMesC}/${anoC} (Regime de Caixa da Competência)`;
+            tituloCaixa.textContent = `Locações Recebidas em ${nomeMesC}/${anoC} (Regime de Caixa)`;
         }
 
         if (contratosLocacao.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="11" style="text-align:center; color:#6b7280; padding:40px;">
+            tbodyCaixa.innerHTML = `<tr><td colspan="11" style="text-align:center; color:#6b7280; padding:40px;">
                 Nenhum contrato cadastrado. Clique em <strong>+ Contrato de Locação</strong> para criar o primeiro.
             </td></tr>`;
-            if (tbodyCaixa) {
-                tbodyCaixa.innerHTML = `<tr><td colspan="11" style="text-align:center; color:#6b7280; padding:40px;">
-                    Nenhum contrato cadastrado.
-                </td></tr>`;
-            }
+            renderizarMetricas({ bruto: 0n, honorarios: 0n, cotas: 0n });
             return;
         }
 
-        // Busca dados de faturamento (IPTU, DAS, juros/multa, recebimento) para competência e para caixa
-        const { mapCompetencia, docsCaixa } = await buscarDeducoesDoFaturamento();
+        // Busca os documentos de locação recebidos no período (IPTU, DAS, juros/multa, recebimento)
+        const { docsCaixa } = await buscarDeducoesDoFaturamento();
 
         // Busca todos os participantes dos imóveis
         const imovelIds = imoveis.map(i => i.id);
@@ -740,183 +678,14 @@
                 </tr>`;
         }
 
-        if (thead) thead.innerHTML = gerarTheadHtml();
         if (theadCaixa) theadCaixa.innerHTML = gerarTheadHtml();
 
         // =========================================================================
-        // 1. TABELA 1: COMPETÊNCIA DE FATURAMENTO
+        // LOCAÇÕES RECEBIDAS NO PERÍODO (REGIME DE CAIXA)
         // =========================================================================
-        let totBruto = 0n, totIptu = 0n, totDesc = 0n, totJuros = 0n, totDas = 0n, totJuridico = 0n, totHon = 0n, totLiq = 0n;
-        const totSocios = new Map(sociosCols.map(([id]) => [id, 0n]));
-        let totRecebidoLiq = 0n;
-
-        const linhasCompetencia = contratosLocacao.map(cl => {
-            const imovel = imoveis.find(i => i.id === cl.property_id);
-            const fat    = mapCompetencia.get(cl.property_id) || {};
-            let meta = {};
-            try { meta = JSON.parse(imovel?.address || '{}'); } catch {}
-
-            // Valores
-            const brutoCents = fat.grossCents || window.BpoMoney.toCents(cl.monthly_amount);
-            const iptuCents  = fat.iptuCents  || 0n;
-            const dasCents   = fat.dasCents   || 0n;
-            const jurosCents = fat.jurosMult  || 0n;
-            const descCents  = fat.descontoCents || (meta.discount ? window.BpoMoney.toCents(meta.discount) : 0n);
-
-            // Honorários: procura participante com admin_pct > 0
-            const partImovel = participantesAll.filter(p => p.property_id === cl.property_id);
-            const admPart = partImovel.find(p => parseFloat(p.admin_pct) > 0);
-            const admPct  = admPart ? parseFloat(admPart.admin_pct) : (parseFloat(meta.admin_pct) || 0);
-            // Base honorários = gross_amount + extras − desconto + juros/multa (sem IPTU)
-            const baseHonCents1 = (fat.rawGrossCents || 0n) + (fat.extrasCents || 0n) - (fat.descontoCents || 0n) + (fat.jurosMult || 0n);
-            const honCents = admPct > 0 ? window.BpoMoney.applyPercentage(baseHonCents1 > 0n ? baseHonCents1 : 0n, admPct) : 0n;
-
-            // Taxa Jurídico (R$) — descontada no valor líquido apenas se recebido
-            const juridicoValCents = meta.juridico_valor ? window.BpoMoney.toCents(meta.juridico_valor) : 0n;
-
-            // Vencimento: dataVencimento do faturamento ou dia padrão do contrato
-            const dataVenc = fat.dataVencimento ? formatarData(fat.dataVencimento) : (cl.due_day ? `Dia ${cl.due_day}` : '—');
-
-            // Recebimento e Status
-            const recebido = fat.recebido || false;
-            const dataRec  = fat.dataRecebimento;
-            const mesRec   = fat.mesRecebimento || (dataRec ? String(dataRec).slice(0, 7) : '');
-
-            // Determina o mês esperado de pagamento:
-            // Se houver vencimento cadastrado no faturamento, usa o mês dele (ex: comp 2026-10 com venc em 2026-11).
-            // Caso contrário, usa a própria competência ativa.
-            const mesVencimento = fat.dataVencimento ? String(fat.dataVencimento).slice(0, 7) : competenciaAtiva;
-
-            // Regra de Contabilização na Competência:
-            // - Se recebido no próprio período/mês de vencimento (ou na competência): Liquidado e contabiliza cotas
-            // - Se foi pago após esse mês: Não contabilizado (pois as cotas entram no mês que foi pago)
-            // - Se ainda não foi pago: Em Aberto
-            const recebidoNoMes = recebido && (mesRec === mesVencimento || mesRec === competenciaAtiva);
-            const recebidoForaDoMes = recebido && !recebidoNoMes;
-
-            const juridicoCents = recebidoNoMes ? juridicoValCents : 0n;
-
-            // Líquido = Bruto − IPTU − DAS − Jurídico − Honorários + Juros/Multa
-            const liqCents = brutoCents - iptuCents - dasCents - juridicoCents - honCents + jurosCents;
-
-            let statusBadge = '';
-            if (recebidoNoMes) {
-                statusBadge = `<span style="background:#16a34a22; color:#22c55e; padding:2px 8px; border-radius:4px; font-size:0.78rem;">Liquidado</span>`;
-            } else if (recebidoForaDoMes) {
-                statusBadge = `<span style="background:#eab30822; color:#eab308; padding:2px 8px; border-radius:4px; font-size:0.78rem;">Não contabilizado</span>`;
-            } else {
-                statusBadge = `<span style="background:#ef444422; color:#ef4444; padding:2px 8px; border-radius:4px; font-size:0.78rem;">Em Aberto</span>`;
-            }
-
-            const recBadge = dataRec
-                ? `<span style="color:#22c55e; font-size:0.8rem;">${formatarData(dataRec)}</span>`
-                : `<span style="color:#6b7280;">—</span>`;
-
-            // Cotas por sócio (apenas se recebido no próprio mês da competência ativa)
-            const cotasCells = sociosCols.map(([socioId]) => {
-                const pp = partImovel.find(p => p.person_id === socioId && parseFloat(p.participation_pct) > 0);
-                if (!pp) return `<td style="padding:9px 8px; text-align:right; color:#6b7280;">—</td>`;
-                const pct    = parseFloat(pp.participation_pct);
-                const valor  = window.BpoMoney.applyPercentage(liqCents, pct);
-                if (recebidoNoMes) {
-                    totSocios.set(socioId, (totSocios.get(socioId) || 0n) + valor);
-                    return `<td style="padding:9px 8px; text-align:right; color:#a3e635; font-size:0.8rem;">
-                        ${escapeHtml(window.BpoMoney.formatBRL(valor))}
-                    </td>`;
-                } else {
-                    return `<td style="padding:9px 8px; text-align:right; color:#6b7280; font-size:0.8rem;">—</td>`;
-                }
-            });
-
-            // Acumula totais
-            totBruto += brutoCents;
-            totIptu  += iptuCents;
-            totDesc  += descCents;
-            totJuros += jurosCents;
-            totDas   += dasCents;
-            if (recebidoNoMes) totJuridico += juridicoCents;
-            if (recebidoNoMes) totHon += honCents;
-            totLiq   += liqCents;
-            if (recebidoNoMes) totRecebidoLiq += liqCents;
-
-            const nomeImovel = imovel ? escapeHtml(imovel.name) : `Imóvel (${cl.property_id.slice(0,8)})`;
-            const docNumTxt = escapeHtml(fat.docNumber || '—');
-            const rowBg = recebidoNoMes ? '' : (recebidoForaDoMes ? 'background:rgba(234,179,8,0.04);' : 'background:rgba(239,68,68,0.04);');
-
-            return `<tr style="border-bottom:1px solid rgba(255,255,255,0.05); ${rowBg}" onmouseover="this.style.background='rgba(255,255,255,0.03)'" onmouseout="this.style.background='${recebidoNoMes ? '' : (recebidoForaDoMes ? 'rgba(234,179,8,0.04)' : 'rgba(239,68,68,0.04)')}'">
-                <td style="padding:9px 10px; text-align:center; color:#9ca3af; font-size:0.8rem;">${docNumTxt}</td>
-                <td style="padding:9px 10px; color:#fff; font-weight:500; position:sticky; left:0; background:#0f172a; z-index:1; max-width:200px; overflow:hidden; text-overflow:ellipsis;" title="${nomeImovel}">${nomeImovel}</td>
-                <td style="padding:9px 10px; text-align:center; color:#9ca3af; font-size:0.8rem;">${escapeHtml(dataVenc)}</td>
-                <td style="padding:9px 10px; text-align:right; color:#4ade80; font-weight:600;">${escapeHtml(window.BpoMoney.formatBRL(brutoCents))}</td>
-                <td style="padding:9px 10px; text-align:right; color:${iptuCents > 0n ? '#f87171' : '#6b7280'};">${iptuCents > 0n ? escapeHtml(window.BpoMoney.formatBRL(iptuCents)) : '—'}</td>
-                <td style="padding:9px 10px; text-align:right; color:${descCents > 0n ? '#f87171' : '#6b7280'};">${descCents > 0n ? escapeHtml(window.BpoMoney.formatBRL(descCents)) : '—'}</td>
-                <td style="padding:9px 10px; text-align:right; color:${jurosCents > 0n ? '#a3e635' : '#6b7280'};">${jurosCents > 0n ? escapeHtml(window.BpoMoney.formatBRL(jurosCents)) : '—'}</td>
-                <td style="padding:9px 10px; text-align:right; color:${dasCents > 0n ? '#f87171' : '#6b7280'};">${dasCents > 0n ? escapeHtml(window.BpoMoney.formatBRL(dasCents)) : '—'}</td>
-                <td style="padding:9px 10px; text-align:right; color:${juridicoCents > 0n ? '#c084fc' : '#6b7280'};">${juridicoCents > 0n ? escapeHtml(window.BpoMoney.formatBRL(juridicoCents)) : '—'}</td>
-                <td style="padding:9px 10px; text-align:right; color:${honCents > 0n ? '#fbbf24' : '#6b7280'};">${honCents > 0n ? escapeHtml(window.BpoMoney.formatBRL(honCents)) : '—'}</td>
-                <td style="padding:9px 10px; text-align:right; color:#60a5fa; font-weight:700;">${escapeHtml(window.BpoMoney.formatBRL(liqCents))}</td>
-                ${cotasCells.join('')}
-                <td style="padding:9px 10px; text-align:center;">${statusBadge}</td>
-                <td style="padding:9px 10px; text-align:center;">${recBadge}</td>
-            </tr>`;
-        });
-
-        tbody.innerHTML = linhasCompetencia.join('');
-        if (window.BpoUtils?.makeTableSortable) {
-            window.BpoUtils.makeTableSortable(tbody.closest('table'));
-        }
-
-        if (tfoot) {
-            tfoot.innerHTML = `<tr style="background:#1e3a5f; border-top:2px solid #3b82f6; font-weight:700; font-size:0.82rem;">
-                <td style="padding:10px 10px; text-align:center; color:#93c5fd;">—</td>
-                <td style="padding:10px 10px; color:#93c5fd; position:sticky; left:0; background:#1e3a5f;">TOTAL</td>
-                <td style="padding:10px 10px; text-align:center; color:#93c5fd;">—</td>
-                <td style="padding:10px 10px; text-align:right; color:#4ade80;">${escapeHtml(window.BpoMoney.formatBRL(totBruto))}</td>
-                <td style="padding:10px 10px; text-align:right; color:#f87171;">${totIptu > 0n ? escapeHtml(window.BpoMoney.formatBRL(totIptu)) : '—'}</td>
-                <td style="padding:10px 10px; text-align:right; color:#f87171;">${totDesc > 0n ? escapeHtml(window.BpoMoney.formatBRL(totDesc)) : '—'}</td>
-                <td style="padding:10px 10px; text-align:right; color:#a3e635;">${totJuros > 0n ? escapeHtml(window.BpoMoney.formatBRL(totJuros)) : '—'}</td>
-                <td style="padding:10px 10px; text-align:right; color:#f87171;">${totDas > 0n ? escapeHtml(window.BpoMoney.formatBRL(totDas)) : '—'}</td>
-                <td style="padding:10px 10px; text-align:right; color:#c084fc;">${totJuridico > 0n ? escapeHtml(window.BpoMoney.formatBRL(totJuridico)) : '—'}</td>
-                <td style="padding:10px 10px; text-align:right; color:#fbbf24;">${totHon > 0n ? escapeHtml(window.BpoMoney.formatBRL(totHon)) : '—'}</td>
-                <td style="padding:10px 10px; text-align:right; color:#60a5fa;">${escapeHtml(window.BpoMoney.formatBRL(totLiq))}</td>
-                ${sociosCols.map(([id]) => `<td style="padding:10px 8px; text-align:right; color:#a3e635;">${escapeHtml(window.BpoMoney.formatBRL(totSocios.get(id) || 0n))}</td>`).join('')}
-                <td style="padding:10px 10px; text-align:center; color:#93c5fd; font-size:0.78rem;">—</td>
-                <td style="padding:10px 10px; text-align:center; color:#93c5fd; font-size:0.78rem;">Recebido: ${escapeHtml(window.BpoMoney.formatBRL(totRecebidoLiq))}</td>
-            </tr>`;
-        }
-
-        // Atualiza métricas dos cards do topo com os totais da Tabela 1
-        // "Aluguéis Não Faturados" = contratos cujo status é "Em Aberto" (não pagos na competência)
-        const totAberto = contratosLocacao.reduce((acc, cl) => {
-            const fat = mapCompetencia.get(cl.property_id) || {};
-            const recebido = fat.recebido || false;
-            const dataRec  = fat.dataRecebimento;
-            const mesRec   = fat.mesRecebimento || (dataRec ? String(dataRec).slice(0, 7) : '');
-            const mesVenc  = fat.dataVencimento ? String(fat.dataVencimento).slice(0, 7) : competenciaAtiva;
-            const recebidoNoMes = recebido && (mesRec === mesVenc || mesRec === competenciaAtiva);
-            const recebidoForaDoMes = recebido && !recebidoNoMes;
-            const emAberto = !recebido && !recebidoForaDoMes;
-            if (emAberto) {
-                const bc = fat.grossCents || window.BpoMoney.toCents(cl.monthly_amount);
-                return acc + bc;
-            }
-            return acc;
-        }, 0n);
-
-        const totCotasSocios = [...totSocios.values()].reduce((a, v) => a + v, 0n);
-
-        _metricasTabela1 = {
-            bruto:      totBruto,
-            abertos:    totAberto,
-            honorarios: totHon,
-            cotas:      totCotasSocios
-        };
-
-        // =========================================================================
-        // 2. TABELA 2: RECEBIMENTOS NO PERÍODO (REGIME DE CAIXA)
-        // =========================================================================
+        let metricasCaixa = { bruto: 0n, honorarios: 0n, cotas: 0n };
         if (tbodyCaixa) {
-            const mesCaixaAlvo = obterMesCaixaDaCompetencia(competenciaAtiva);
+            const mesCaixaAlvo = competenciaAtiva;
             if (docsCaixa.length === 0) {
                 tbodyCaixa.innerHTML = `<tr><td colspan="${13 + sociosCols.length}" style="text-align:center; color:#6b7280; padding:40px;">
                     Nenhum recebimento de locação registrado no período de ${mesCaixaAlvo}.
@@ -1029,11 +798,17 @@
                         <td style="padding:10px 10px; text-align:center; color:#93c5fd; font-size:0.78rem;">Total: ${escapeHtml(window.BpoMoney.formatBRL(cTotRecebidoLiq))}</td>
                     </tr>`;
                 }
+
+                metricasCaixa = {
+                    bruto: cTotBruto,
+                    honorarios: cTotHon,
+                    cotas: [...cTotSocios.values()].reduce((a, v) => a + v, 0n)
+                };
             }
         }
 
-        // Atualiza métricas
-        renderizarMetricas();
+        // Atualiza métricas (totais da tabela de caixa)
+        renderizarMetricas(metricasCaixa);
     }
 
 
@@ -1534,15 +1309,21 @@
     };
 
     // =========================================================================
-    // PROCESSAR RATEIO SOCIETÁRIO
+    // PROCESSAR RATEIO SOCIETÁRIO (REGIME DE CAIXA — POR RECEBIMENTO)
     // =========================================================================
     async function processarRateio() {
         if (!empresaAtiva)       { alert('Selecione uma empresa.'); return; }
         if (imoveis.length === 0) { alert('Nenhum imóvel cadastrado. Crie um contrato de locação primeiro.'); return; }
 
         try {
-            // Busca Valor Total e DAS dos billing_documents do período
-            const { mapCompetencia: deducoesPorImovel } = await buscarDeducoesDoFaturamento();
+            // Regime de caixa: rateia somente os documentos de locação RECEBIDOS no
+            // Período de Recebimento selecionado (mesmo filtro da tabela exibida)
+            const { docsCaixa } = await buscarDeducoesDoFaturamento();
+
+            if (docsCaixa.length === 0) {
+                alert(`Nenhum recebimento de locação localizado em ${competenciaAtiva}. Verifique a data de recebimento no módulo de faturamento.`);
+                return;
+            }
 
             // Busca todos os participantes dos imóveis
             const imovelIds = imoveis.map(i => i.id);
@@ -1554,19 +1335,23 @@
             const compDateStr        = `${competenciaAtiva}-01`;
             const distributionsToInsert = [];
 
-            for (const imovel of imoveis) {
-                const contrato = contratosLocacao.find(cl => cl.property_id === imovel.id && cl.status === 'active');
-                if (!contrato) continue;
+            // Rateia documento a documento (regime de caixa): cada recebimento gera
+            // honorários (sócio administrador) e cotas (demais sócios) sobre o seu líquido
+            for (const item of docsCaixa) {
+                const contrato = item.contrato;
+                const imovel = contrato ? imoveis.find(i => i.id === contrato.property_id) : null;
+                if (!imovel) {
+                    console.warn(`Documento "${item.doc?.document_number || ''}": sem contrato/imóvel vinculado. Pulando.`);
+                    continue;
+                }
 
-                const brutoCents    = window.BpoMoney.toCents(contrato.monthly_amount);
-                const descontoCents = window.BpoMoney.toCents(contrato.discount_amount || 0);
-                // Valor efetivamente recebido (bruto menos desconto contratual)
-                const valorRecebidoCents = brutoCents > descontoCents ? brutoCents - descontoCents : brutoCents;
+                let meta = {};
+                try { meta = JSON.parse(imovel.address || '{}'); } catch {}
 
-                // Deduções do faturamento (IPTU + DAS + juros/multa)
-                const ded = deducoesPorImovel.get(imovel.id) || { iptuCents: 0n, dasCents: 0n, jurosMult: 0n, rawGrossCents: 0n, extrasCents: 0n, descontoCents: 0n };
+                // Valor Total efetivamente recebido (base + extras + IPTU − desconto) do documento
+                const valorRecebidoCents = item.grossCents || 0n;
 
-                // Participantes válidos na competência
+                // Participantes válidos no período de recebimento
                 // Honorário: quem tem admin_pct > 0 / Cota: quem tem participation_pct > 0
                 const participantesImovel = participantesAll.filter(p => {
                     if (p.property_id !== imovel.id) return false;
@@ -1580,17 +1365,15 @@
                     continue;
                 }
 
+                const docIdCurto = item.doc?.id ? String(item.doc.id).slice(0, 8) : 'doc';
+
                 // ---- HONORÁRIOS (admin_pct > 0 → calculados sobre gross_amount − desconto + juros/multa) ----
                 const admParticipante = participantesImovel.find(p => parseFloat(p.admin_pct) > 0);
                 let honorariosCents = 0n;
 
                 if (admParticipante && parseFloat(admParticipante.admin_pct) > 0) {
-                    // Base honorários = gross_amount do faturamento + extras − desconto + juros/multa (sem IPTU)
-                    const rawGrossRateio = ded.rawGrossCents || brutoCents;
-                    const extrasRateio   = ded.extrasCents    || 0n;
-                    const descRateio     = ded.descontoCents  || descontoCents;
-                    const jurosRateio    = ded.jurosMult      || 0n;
-                    const baseHonRateio  = rawGrossRateio + extrasRateio - descRateio + jurosRateio;
+                    // Base honorários = gross_amount do documento + extras − desconto + juros/multa (sem IPTU)
+                    const baseHonRateio = (item.rawGrossCents || 0n) + (item.extrasCents || 0n) - (item.descontoCents || 0n) + (item.jurosMult || 0n);
                     honorariosCents = window.BpoMoney.applyPercentage(
                         baseHonRateio > 0n ? baseHonRateio : 0n, parseFloat(admParticipante.admin_pct)
                     );
@@ -1603,15 +1386,16 @@
                         distributable_amount: window.BpoMoney.toDecimalString(honorariosCents),
                         distribution_amount:  window.BpoMoney.toDecimalString(honorariosCents),
                         participation_pct:    admParticipante.admin_pct,
-                        idempotency_key:      `hon_${imovel.id}_${admParticipante.person_id}_${competenciaAtiva}`,
+                        idempotency_key:      `hon_${imovel.id}_${admParticipante.person_id}_${competenciaAtiva}_${docIdCurto}`,
                         status:               'pending'
                     });
                 }
 
-                // ---- COTAS (participation_pct > 0 → calculadas sobre o líquido) ----
+                // ---- COTAS (participation_pct > 0 → calculadas sobre o líquido do documento) ----
                 const cotasParticipantes = participantesImovel.filter(p => parseFloat(p.participation_pct) > 0);
                 if (cotasParticipantes.length > 0) {
-                    const totalDeducoesCotas = ded.iptuCents + ded.dasCents + honorariosCents;
+                    const juridicoCents = meta.juridico_valor ? window.BpoMoney.toCents(meta.juridico_valor) : 0n;
+                    const totalDeducoesCotas = (item.iptuCents || 0n) + (item.dasCents || 0n) + juridicoCents + honorariosCents;
                     const calculo = window.BpoRentalEngine.calcularDistribuicao({
                         grossReceived: valorRecebidoCents,
                         deductions:   totalDeducoesCotas,
@@ -1619,17 +1403,17 @@
                         participants: cotasParticipantes
                     });
 
-                    calculo.distribuicoes.forEach(item => {
+                    calculo.distribuicoes.forEach(it => {
                         distributionsToInsert.push({
                             property_id:          imovel.id,
-                            participant_id:       item.person_id,
+                            participant_id:       it.person_id,
                             competence_month:     competenciaAtiva,
                             gross_received:       window.BpoMoney.toDecimalString(calculo.grossCents),
                             deductions:           window.BpoMoney.toDecimalString(calculo.deductionsCents),
                             distributable_amount: window.BpoMoney.toDecimalString(calculo.distributableCents),
-                            distribution_amount:  window.BpoMoney.toDecimalString(item.amountCents),
-                            participation_pct:    item.participation_pct,
-                            idempotency_key:      `cota_${imovel.id}_${item.person_id}_${competenciaAtiva}`,
+                            distribution_amount:  window.BpoMoney.toDecimalString(it.amountCents),
+                            participation_pct:    it.participation_pct,
+                            idempotency_key:      `cota_${imovel.id}_${it.person_id}_${competenciaAtiva}_${docIdCurto}`,
                             status:               'pending'
                         });
                     });
