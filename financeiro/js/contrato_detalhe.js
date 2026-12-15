@@ -185,6 +185,17 @@ function renderizarContrato(c, snap) {
       <div class="resumo-label">Valor por Equipamento (padrão)</div>
       <div class="resumo-valor" style="font-size:0.95rem;">R$ ${fmt(c.valorPorEquipamento)}</div>
     </div>` : ''}
+    ${(() => {
+      // Soma do "Valor Total" de todas as unidades/localidades
+      const somaUnidades = c.unidades.reduce((s, u) => s + (u.valorTotalLocalidade ?? u.subtotal ?? 0), 0);
+      const incompleto = c.unidades.some(u => u.subtotalIncompleto);
+      return `
+    <div class="resumo-item" style="border-left:4px solid #34d399;">
+      <div class="resumo-label">Valor Total das Unidades</div>
+      <div class="resumo-valor" style="font-size:1rem;color:#34d399;">R$ ${fmt(somaUnidades)}${incompleto ? ' <span style="font-size:0.72rem;color:#f59e0b;">+ pendentes</span>' : ''}</div>
+      <div style="font-size:0.72rem;color:var(--text-muted);margin-top:2px;">Soma do valor total de todas as unidades</div>
+    </div>`;
+    })()}
     ${c.observacoes ? `
     <div class="resumo-item" style="grid-column: 1 / -1;">
       <div class="resumo-label">Observações</div>
