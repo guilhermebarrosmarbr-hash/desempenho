@@ -31,13 +31,16 @@ GRANT ALL ON TABLE public.auvo_contracts_cache TO anon, authenticated, service_r
 -- esteja configurada no ambiente serverless (backend usa service_role).
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'auvo_contracts' AND policyname = 'auvo_contracts_all_policy') THEN
-    CREATE POLICY auvo_contracts_all_policy ON public.auvo_contracts FOR ALL TO public USING (true) WITH CHECK (true);
+  IF to_regclass('public.auvo_contracts') IS NOT NULL THEN
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'auvo_contracts' AND policyname = 'auvo_contracts_all_policy') THEN
+      CREATE POLICY auvo_contracts_all_policy ON public.auvo_contracts FOR ALL TO public USING (true) WITH CHECK (true);
+    END IF;
+    EXECUTE 'GRANT ALL ON TABLE public.auvo_contracts TO anon, authenticated, service_role';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'auvo_contract_equipment_values' AND policyname = 'auvo_contract_equipment_values_all_policy') THEN
-    CREATE POLICY auvo_contract_equipment_values_all_policy ON public.auvo_contract_equipment_values FOR ALL TO public USING (true) WITH CHECK (true);
+  IF to_regclass('public.auvo_contract_equipment_values') IS NOT NULL THEN
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'auvo_contract_equipment_values' AND policyname = 'auvo_contract_equipment_values_all_policy') THEN
+      CREATE POLICY auvo_contract_equipment_values_all_policy ON public.auvo_contract_equipment_values FOR ALL TO public USING (true) WITH CHECK (true);
+    END IF;
+    EXECUTE 'GRANT ALL ON TABLE public.auvo_contract_equipment_values TO anon, authenticated, service_role';
   END IF;
 END $$;
-
-GRANT ALL ON TABLE public.auvo_contracts TO anon, authenticated, service_role;
-GRANT ALL ON TABLE public.auvo_contract_equipment_values TO anon, authenticated, service_role;
