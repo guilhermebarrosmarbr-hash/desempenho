@@ -91,6 +91,12 @@ function renderizarTabela(contratos) {
     const inferido = c.situacaoInferida ? ' <span style="font-size:0.68rem;color:#94a3b8;">(auto)</span>' : '';
     const pendencia = !c.hasLocalData ? '<span class="pendencia-dot"></span>Sem dados locais' : '';
     const refText = c.referencia || '<span style="color:var(--text-muted);">—</span>';
+    const tipoBadge = c.tipoContrato
+      ? `<span class="${c.tipoContrato === 'B2G' ? 'badge-b2g' : 'badge-b2b'}">${c.tipoContrato}</span>`
+      : '<span style="color:var(--text-muted);">—</span>';
+    const valorEquip = c.valorPorEquipamento !== null && c.valorPorEquipamento !== undefined
+      ? `R$ ${Number(c.valorPorEquipamento).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+      : '<span style="color:var(--text-muted);">—</span>';
     const diff = c.maquinasContratadas
       ? ` <span style="color:${c.totalEquipamentos === c.maquinasContratadas ? '#34d399' : '#f59e0b'};font-size:0.75rem;">(prev. ${c.maquinasContratadas})</span>`
       : '';
@@ -104,11 +110,13 @@ function renderizarTabela(contratos) {
         <div style="font-size:0.75rem;color:var(--text-muted);">ID Auvo: ${c.auvoId}</div>
       </td>
       <td>${refText}</td>
+      <td>${tipoBadge}</td>
       <td>${badgeSit}${inferido}</td>
       <td style="text-align:center;">${c.totalUnidades} <span style="color:var(--text-muted);font-size:0.78rem;">(${c.unidadesAtivas} ativas)</span></td>
       <td style="text-align:center;"><strong>${c.totalEquipamentos}</strong> ativos${totalGeralInfo}${diff}</td>
       <td style="text-align:center;">${c.maquinasContratadas ?? '<span style="color:var(--text-muted);">—</span>'}</td>
-      <td>${pendencia}</td>
+      <td style="text-align:center;">${valorEquip}</td>
+      <td>${pendencia} <button type="button" class="btn btn-secondary btn-sm btn-editar" data-id="${c.auvoId}" title="Editar dados do contrato" style="margin-left:6px;padding:3px 9px;font-size:0.75rem;">✏️ Editar</button></td>
     `;
 
     // Clique na linha: vai para a página de detalhe
@@ -119,6 +127,15 @@ function renderizarTabela(contratos) {
     });
 
     tbody.appendChild(tr);
+  });
+
+  // Botões de editar (dentro da linha) → abre o modal sem navegar ao detalhe
+  tbody.querySelectorAll('.btn-editar').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const contrato = contratos.find(x => String(x.auvoId) === btn.dataset.id);
+      if (contrato) abrirModal(contrato);
+    });
   });
 
   mostrar('tabelaWrapper');
@@ -141,7 +158,8 @@ async function sincronizar() {
       const filtrados = data.contratos.filter(c => {
         const matchStatus = statusFiltro === 'todos' || c.situacao === statusFiltro;
         const q = buscaTexto.toLowerCase();
-        const matchQ = !q || c.nome.toLowerCase().includes(q) || (c.referencia && c.referencia.toLowerCase().includes(q));
+        const matchQ = !q || c.nome.toLowerCase().includes(q) || (c.referencia && c.referencia.toLowerCase().includes(q))
+          || (c.tipoContrato && c.tipoContrato.toLowerCase().includes(q));
         return matchStatus && matchQ;
       });
       renderizarTabela(filtrados);
@@ -167,6 +185,9 @@ function abrirModal(contrato) {
   document.getElementById('cDataFim').value = contrato.dataFim || '';
   document.getElementById('cSituacao').value = contrato.situacaoManual || '';
   document.getElementById('cMaquinas').value = contrato.maquinasContratadas || '';
+  document.getElementById('cTipoContrato').value = contrato.tipoContrato || '';
+  document.getElementById('cValorEquip').value =
+    contrato.valorPorEquipamento !== null && contrato.valorPorEquipamento !== undefined ? contrato.valorPorEquipamento : '';
   document.getElementById('cObs').value = contrato.observacoes || '';
   document.getElementById('modalContrato').style.display = 'flex';
 }
@@ -193,6 +214,8 @@ async function salvarContrato(e) {
         dataFim: document.getElementById('cDataFim').value || null,
         situacaoManual: document.getElementById('cSituacao').value || null,
         maquinasContratadas: document.getElementById('cMaquinas').value || null,
+        tipoContrato: document.getElementById('cTipoContrato').value || null,
+        valorPorEquipamento: document.getElementById('cValorEquip').value || null,
         observacoes: document.getElementById('cObs').value
       })
     });

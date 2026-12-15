@@ -110,6 +110,16 @@ function renderizarContrato(c, snap) {
       <div class="resumo-label">Vigência</div>
       <div class="resumo-valor" style="font-size:0.85rem;">${c.dataInicio || '?'} → ${c.dataFim || 'em aberto'}</div>
     </div>` : ''}
+    ${c.tipoContrato ? `
+    <div class="resumo-item">
+      <div class="resumo-label">Tipo de Contrato</div>
+      <div class="resumo-valor" style="font-size:0.95rem;"><span class="${c.tipoContrato === 'B2G' ? 'badge-b2g' : 'badge-b2b'}">${c.tipoContrato}</span></div>
+    </div>` : ''}
+    ${c.valorPorEquipamento !== null && c.valorPorEquipamento !== undefined ? `
+    <div class="resumo-item">
+      <div class="resumo-label">Valor por Equipamento (padrão)</div>
+      <div class="resumo-valor" style="font-size:0.95rem;">R$ ${fmt(c.valorPorEquipamento)}</div>
+    </div>` : ''}
     ${c.observacoes ? `
     <div class="resumo-item" style="grid-column: 1 / -1;">
       <div class="resumo-label">Observações</div>
@@ -225,7 +235,8 @@ function renderizarEquipamentos(equips, unidadeIdx) {
       : '';
     const tagStatus = eq.valorPendente
       ? `<span class="tag-pendente">⚠ Valor pendente</span>`
-      : (eq.incluidoContrato === false ? `<span class="tag-nao-incluido">Não incluído</span>` : '');
+      : (eq.incluidoContrato === false ? `<span class="tag-nao-incluido">Não incluído</span>`
+        : (eq.valorPadrao ? `<span class="tag-padrao">Valor padrão do contrato</span>` : ''));
 
     return `
       <tr>
@@ -360,6 +371,9 @@ function abrirModal() {
   document.getElementById('cDataFim').value = c.dataFim || '';
   document.getElementById('cSituacao').value = c.situacaoManual || '';
   document.getElementById('cMaquinas').value = c.maquinasContratadas || '';
+  document.getElementById('cTipoContrato').value = c.tipoContrato || '';
+  document.getElementById('cValorEquip').value =
+    c.valorPorEquipamento !== null && c.valorPorEquipamento !== undefined ? c.valorPorEquipamento : '';
   document.getElementById('cObs').value = c.observacoes || '';
   document.getElementById('modalContrato').style.display = 'flex';
 }
@@ -384,6 +398,8 @@ async function salvarContrato(e) {
         dataFim: document.getElementById('cDataFim').value || null,
         situacaoManual: document.getElementById('cSituacao').value || null,
         maquinasContratadas: document.getElementById('cMaquinas').value || null,
+        tipoContrato: document.getElementById('cTipoContrato').value || null,
+        valorPorEquipamento: document.getElementById('cValorEquip').value || null,
         observacoes: document.getElementById('cObs').value
       })
     });

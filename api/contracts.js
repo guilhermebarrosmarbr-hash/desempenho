@@ -295,6 +295,10 @@ function montarContratosConsolidados(localData = []) {
       situacaoInferida,
       situacaoManual: local.situacao_manual || null,
       maquinasContratadas: local.maquinas_contratadas || null,
+      tipoContrato: local.tipo_contrato || null,
+      valorPorEquipamento: local.valor_por_equipamento !== null && local.valor_por_equipamento !== undefined
+        ? Number(local.valor_por_equipamento)
+        : null,
       unidades: unidadesEnriquecidas,
       totalUnidades: unidades.length,
       unidadesAtivas,
@@ -361,6 +365,8 @@ async function handler(req, res) {
             totalEquipamentos: c.totalEquipamentos,
             totalEquipamentosGeral: c.totalEquipamentosGeral,
             maquinasContratadas: c.maquinasContratadas,
+            tipoContrato: c.tipoContrato,
+            valorPorEquipamento: c.valorPorEquipamento,
             hasLocalData: c.hasLocalData
           }))
         });
@@ -377,6 +383,17 @@ async function handler(req, res) {
       let body = '';
       await new Promise(resolve => { req.on('data', c => body += c); req.on('end', resolve); });
       const data = JSON.parse(body);
+
+      // Valida tipo (B2G/B2B) e valor padrão por equipamento
+      const tipoContrato = data.tipoContrato === 'B2G' || data.tipoContrato === 'B2B' ? data.tipoContrato : null;
+      let valorPorEquipamento = null;
+      if (data.valorPorEquipamento !== '' && data.valorPorEquipamento !== null && data.valorPorEquipamento !== undefined) {
+        valorPorEquipamento = parseFloat(data.valorPorEquipamento);
+        if (isNaN(valorPorEquipamento) || valorPorEquipamento < 0) {
+          return res.status(400).json({ success: false, error: 'Valor por equipamento inválido (deve ser >= 0).' });
+        }
+      }
+
       const sbRes = await supabaseQuery('auvo_contracts', 'POST', {
         auvo_group_id: data.auvoId,
         nome_exibicao: data.nomeExibicao,
@@ -387,6 +404,8 @@ async function handler(req, res) {
         data_fim: data.dataFim || null,
         situacao_manual: data.situacaoManual || null,
         maquinas_contratadas: data.maquinasContratadas || null,
+        tipo_contrato: tipoContrato,
+        valor_por_equipamento: valorPorEquipamento,
         updated_at: new Date().toISOString()
       }, '?on_conflict=auvo_group_id', true);
       if (!sbRes || sbRes.status >= 300) {
@@ -457,18 +476,25 @@ async function handler(req, res) {
       const contrato = todos.find(c => String(c.auvoId) === String(grupoId));
       if (!contrato) return res.status(404).json({ success: false, error: 'Contrato não encontrado.' });
 
-      // Injeta valores nos equipamentos
+      // Injeta valores nos equipamentos (individual prevalece; senão, valor padrão do contrato)
       const valorMap = {};
       for (const v of valores) valorMap[String(v.auvo_equipment_id)] = v;
       contrato.unidades = contrato.unidades.map(u => ({
         ...u,
         equipamentos: u.equipamentos.map(eq => {
           const v = valorMap[String(eq.auvoId)];
+          const temIndividual = !!v && v.valor !== null && v.valor !== undefined;
+          const valor = temIndividual ? Number(v.valor)
+            : (contrato.valorPorEquipamento !== null && contrato.valorPorEquipamento !== undefined
+                ? contrato.valorPorEquipamento
+                : undefined);
           return {
             ...eq,
-            valor: v ? v.valor : undefined,
+            valor,
+            valorIndividual: temIndividual,
+            valorPadrao: !temIndividual && valor !== undefined,
             incluidoContrato: v ? v.incluido_contrato : true,
-            valorPendente: !v
+            valorPendente: valor === undefined
           };
         })
       }));
@@ -569,6 +595,8 @@ async function handler(req, res) {
         totalEquipamentos: c.totalEquipamentos,
         totalEquipamentosGeral: c.totalEquipamentosGeral,
         maquinasContratadas: c.maquinasContratadas,
+        tipoContrato: c.tipoContrato,
+        valorPorEquipamento: c.valorPorEquipamento,
         hasLocalData: c.hasLocalData
       })),
       lastSync: ultimaSincronizacao

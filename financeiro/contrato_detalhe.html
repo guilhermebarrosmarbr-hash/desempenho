@@ -65,6 +65,9 @@
     .badge-ativo   { background: rgba(16,185,129,0.15); color: #34d399; border: 1px solid rgba(16,185,129,0.3); padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; }
     .badge-inativo { background: rgba(100,116,139,0.15); color: #94a3b8; border: 1px solid rgba(100,116,139,0.3); padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; }
     .badge-revisar { background: rgba(245,158,11,0.15); color: #fbbf24; border: 1px solid rgba(245,158,11,0.3); padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; }
+    .badge-b2g     { background: rgba(56,189,248,0.15); color: #38bdf8; border: 1px solid rgba(56,189,248,0.3); padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; }
+    .badge-b2b     { background: rgba(99,102,241,0.15); color: #a5b4fc; border: 1px solid rgba(99,102,241,0.3); padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; }
+    .tag-padrao    { font-size: 0.72rem; color: #93c5fd; background: rgba(59,130,246,0.1); padding: 2px 7px; border-radius: 4px; }
 
     /* ── Resumo do contrato ───────────────────────────── */
     .resumo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px,1fr)); gap: 16px; margin-bottom: 24px; }
@@ -208,6 +211,18 @@
           <div class="form-group">
             <label class="form-label">Máquinas Contratadas (opcional)</label>
             <input type="number" id="cMaquinas" class="form-input" placeholder="Qtd. esperada" min="0">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Tipo de Contrato</label>
+            <select id="cTipoContrato" class="form-input">
+              <option value="">Não informado</option>
+              <option value="B2G">B2G (Governo / Público)</option>
+              <option value="B2B">B2B (Empresas)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Valor por Equipamento (R$)</label>
+            <input type="number" id="cValorEquip" class="form-input" placeholder="Ex: 150.00" min="0" step="0.01">
           </div>
           <div class="form-group form-full">
             <label class="form-label">Observações</label>
