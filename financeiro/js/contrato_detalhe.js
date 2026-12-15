@@ -169,9 +169,33 @@ function renderizarUnidades(unidades, filtro = '') {
     const labelEquips = statusEquipFiltro === 'ativo'
       ? `${totalEquipsAtivos} ativos (${u.equipamentos.length} total)`
       : `${totalEquipsUnidade} equip.`;
-    const subtotalFormatado = u.subtotalIncompleto
-      ? `<span style="color:#f59e0b;">Incompleto</span>`
-      : `R$ ${fmt(u.subtotal)}`;
+
+    // Coluna "Valor total" da localidade: qtd. de equipamentos ativos incluídos ×
+    // valor por equipamento (individual prevalece; senão, o valor do contrato).
+    const qtdValor = u.equipAtivosIncluidos ?? totalEquipsAtivos;
+    const valorContrato = contratoAtual?.valorPorEquipamento;
+    const temValorContrato = valorContrato !== null && valorContrato !== undefined;
+    const totalLocalidade = u.valorTotalLocalidade ?? u.subtotal ?? 0;
+    let valorTotalHTML;
+    if (u.subtotalIncompleto) {
+      valorTotalHTML = temValorContrato && totalLocalidade > 0
+        ? `<div class="unidade-col-valor" style="color:#f59e0b;">R$ ${fmt(totalLocalidade)} <span style="font-size:0.72rem;font-weight:600;">+ pendentes</span></div>
+           <div class="unidade-col-sub">${u.equipSemValor || 0} sem valor</div>`
+        : `<div class="unidade-col-valor" style="color:#f59e0b;">Incompleto</div>
+           <div class="unidade-col-sub">sem valor por equipamento no contrato</div>`;
+    } else if (qtdValor === 0) {
+      valorTotalHTML = `<div class="unidade-col-valor">R$ 0,00</div>
+           <div class="unidade-col-sub">nenhum equipamento ativo incluído</div>`;
+    } else if ((u.equipComValorPadrao || 0) > 0 && (u.equipComValorIndividual || 0) === 0 && temValorContrato) {
+      // Todos pelo valor do contrato → mostra a fórmula (qtd × valor/equip.)
+      valorTotalHTML = `<div class="unidade-col-valor" style="color:#34d399;">R$ ${fmt(totalLocalidade)}</div>
+           <div class="unidade-col-sub">${qtdValor} × R$ ${fmt(valorContrato)}</div>`;
+    } else if ((u.equipComValorIndividual || 0) > 0) {
+      valorTotalHTML = `<div class="unidade-col-valor" style="color:#34d399;">R$ ${fmt(totalLocalidade)}</div>
+           <div class="unidade-col-sub">${u.equipComValorIndividual} c/ valor individual${(u.equipComValorPadrao || 0) > 0 ? ` · ${u.equipComValorPadrao} pelo contrato` : ''}</div>`;
+    } else {
+      valorTotalHTML = `<div class="unidade-col-valor" style="color:#34d399;">R$ ${fmt(totalLocalidade)}</div>`;
+    }
 
     const div = document.createElement('div');
     div.className = 'unidade-row';
@@ -187,9 +211,15 @@ function renderizarUnidades(unidades, filtro = '') {
           </div>
           ${u.endereco ? `<div class="unidade-end">📍 ${esc(u.endereco)}</div>` : ''}
         </div>
-        <div style="display:flex;align-items:center;gap:14px;flex-shrink:0;">
-          <span style="font-size:0.82rem;color:var(--text-muted);">${labelEquips}</span>
-          <span style="font-size:0.85rem;font-weight:700;color:#fff;">${subtotalFormatado}</span>
+        <div class="unidade-colunas">
+          <div class="unidade-col">
+            <div class="unidade-col-label">Equipamentos</div>
+            <div class="unidade-col-valor" style="font-size:0.85rem;">${labelEquips}</div>
+          </div>
+          <div class="unidade-col">
+            <div class="unidade-col-label">Valor Total</div>
+            ${valorTotalHTML}
+          </div>
           <a href="${u.auvoUrl}" target="_blank" rel="noopener" class="link-auvo" title="Abrir cadastro na Auvo" onclick="event.stopPropagation()">
             🔗 Auvo
           </a>

@@ -500,23 +500,44 @@ async function handler(req, res) {
       }));
 
       // Calcula subtotais e total (apenas equipamentos ativos e incluídos no contrato)
+      // Valor efetivo por equipamento: individual (auvo_contract_equipment_values)
+      // ou, na ausência dele, o valor por equipamento do contrato (padrão).
       let totalContrato = 0;
       let totalIncompleto = false;
       contrato.unidades = contrato.unidades.map(u => {
         let subtotal = 0;
         let subtotalIncompleto = false;
+        let equipAtivosIncluidos = 0;
+        let equipComValorIndividual = 0;
+        let equipComValorPadrao = 0;
+        let equipSemValor = 0;
         u.equipamentos.forEach(eq => {
           if (eq.ativo && eq.incluidoContrato !== false) {
+            equipAtivosIncluidos++;
             if (eq.valor === null || eq.valor === undefined) {
               subtotalIncompleto = true;
               totalIncompleto = true;
+              equipSemValor++;
             } else {
               subtotal += eq.valor;
               totalContrato += eq.valor;
+              if (eq.valorIndividual) equipComValorIndividual++;
+              else if (eq.valorPadrao) equipComValorPadrao++;
             }
           }
         });
-        return { ...u, subtotal, subtotalIncompleto };
+        return {
+          ...u,
+          subtotal,
+          subtotalIncompleto,
+          // Valor total da localidade: qtd. de equipamentos ativos incluídos ×
+          // valor por equipamento (individual prevalece; padrão = valor do contrato)
+          equipAtivosIncluidos,
+          equipComValorIndividual,
+          equipComValorPadrao,
+          equipSemValor,
+          valorTotalLocalidade: subtotal
+        };
       });
       contrato.totalValor = totalContrato;
       contrato.totalValorIncompleto = totalIncompleto;
