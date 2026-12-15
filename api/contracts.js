@@ -306,7 +306,7 @@ async function sincronizarCompleto() {
 }
 
 // ─── Monta visão consolidada de contratos ─────────────────────────────────────
-function montarContratosConsolidados(localData = []) {
+function montarContratosConsolidados(localData = [], valoresEquip = []) {
   const equipsPorCliente = {};
   for (const eq of cacheContratos.equipamentos) {
     const cid = String(eq.associatedCustomerId || eq.customerId || eq.clientId || '');
@@ -315,15 +315,27 @@ function montarContratosConsolidados(localData = []) {
     equipsPorCliente[cid].push(eq);
   }
 
+  // Valores por equipamento (para o Valor Total da lista = mesmo cálculo do detalhe)
+  const valorEquipMap = {};
+  for (const v of valoresEquip || []) {
+    valorEquipMap[`${v.auvo_group_id}::${v.auvo_equipment_id}`] = v;
+  }
+
   return cacheContratos.grupos.map(grupo => {
     const local = localData.find(l => String(l.auvo_group_id) === String(grupo.id)) || {};
     const unidades = cacheContratos.clientes[grupo.id] || [];
 
-    // Contagem de equipamentos por unidade
+    // Contagem de equipamentos por unidade + Valor Total (ativos e incluídos;
+    // individual prevalece, senão o valor padrão do contrato) — igual ao detalhe
+    const valorPadrao = local.valor_por_equipamento !== null && local.valor_por_equipamento !== undefined
+      ? Number(local.valor_por_equipamento)
+      : null;
     let totalEquips = 0;
     let totalEquipsAtivos = 0;
     let equipsAtivosUnidadesAtivas = 0;
     let unidadesAtivas = 0;
+    let valorTotalContrato = 0;
+    let valorTotalIncompleto = false;
     const unidadesEnriquecidas = unidades.map(u => {
       const equips = equipsPorCliente[String(u.id || u.clientId)] || [];
       const equipsAtivos = equips.filter(eq => eq.active !== false).length;
@@ -334,6 +346,21 @@ function montarContratosConsolidados(localData = []) {
         unidadesAtivas++;
         equipsAtivosUnidadesAtivas += equipsAtivos;
       }
+      // Valor total desta unidade (mesma regra do detalhe)
+      let subtotalUnidade = 0;
+      for (const eq of equips) {
+        if (eq.active === false) continue;
+        const ov = valorEquipMap[`${grupo.id}::${eq.id}`];
+        if (ov && ov.incluido_contrato === false) continue;
+        const temIndividual = ov && ov.valor !== null && ov.valor !== undefined;
+        const valorEq = temIndividual ? Number(ov.valor) : valorPadrao;
+        if (valorEq === null || valorEq === undefined) {
+          valorTotalIncompleto = true;
+        } else {
+          subtotalUnidade += valorEq;
+        }
+      }
+      valorTotalContrato += subtotalUnidade;
       return {
         auvoId: u.id || u.clientId,
         nome: u.description || u.name || u.legalName || u.companyName || u.tradeName || 'Sem nome',
@@ -367,9 +394,10 @@ function montarContratosConsolidados(localData = []) {
       situacaoManual: local.situacao_manual || null,
       maquinasContratadas: local.maquinas_contratadas || null,
       tipoContrato: local.tipo_contrato || null,
-      valorPorEquipamento: local.valor_por_equipamento !== null && local.valor_por_equipamento !== undefined
-        ? Number(local.valor_por_equipamento)
-        : null,
+      valorPorEquipamento: valorPadrao,
+      valorTotal: valorTotalContrato,
+      valorTotalIncompleto,
+      temValor: valorPadrao !== null || valoresEquip.some(v => String(v.auvo_group_id) === String(grupo.id) && v.valor !== null && v.valor !== undefined),
       unidades: unidadesEnriquecidas,
       totalUnidades: unidades.length,
       unidadesAtivas,
@@ -659,16 +687,19 @@ async function handler(req, res) {
       try { await sincronizarCompleto(); } catch { /* usa cache */ }
     }
 
-    // Carrega metadados locais
+    // Carrega metadados locais + valores por equipamento (para o Valor Total)
     let localData = [];
+    let valoresEquip = [];
     if (SUPABASE_URL && SUPABASE_KEY) {
       try {
         const r = await supabaseQuery('auvo_contracts', 'GET', null, '');
         if (r?.status === 200 && r.data) localData = Array.isArray(r.data) ? r.data : [];
+        const r2 = await supabaseQuery('auvo_contract_equipment_values', 'GET', null, '?select=auvo_group_id,auvo_equipment_id,valor,incluido_contrato');
+        if (r2?.status === 200 && r2.data) valoresEquip = Array.isArray(r2.data) ? r2.data : [];
       } catch { /* sem Supabase */ }
     }
 
-    let contratos = montarContratosConsolidados(localData);
+    let contratos = montarContratosConsolidados(localData, valoresEquip);
 
     // Filtros
     const q = (url.searchParams.get('q') || '').toLowerCase();
@@ -685,7 +716,7 @@ async function handler(req, res) {
     }
 
     // KPIs
-    const todos = montarContratosConsolidados(localData);
+    const todos = montarContratosConsolidados(localData, valoresEquip);
     const kpis = {
       contratosAtivos: todos.filter(c => c.situacao === 'ativo').length,
       unidadesAtivas: todos.reduce((s, c) => s + c.unidadesAtivas, 0),
@@ -712,6 +743,9 @@ async function handler(req, res) {
         maquinasContratadas: c.maquinasContratadas,
         tipoContrato: c.tipoContrato,
         valorPorEquipamento: c.valorPorEquipamento,
+        valorTotal: c.valorTotal,
+        valorTotalIncompleto: c.valorTotalIncompleto,
+        temValor: c.temValor,
         hasLocalData: c.hasLocalData
       })),
       lastSync: ultimaSincronizacao

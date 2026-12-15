@@ -177,6 +177,10 @@ function renderizarTabela(contratos) {
     const valorEquip = c.valorPorEquipamento !== null && c.valorPorEquipamento !== undefined
       ? `R$ ${Number(c.valorPorEquipamento).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
       : '<span style="color:var(--text-muted);">—</span>';
+    const valorTotalFmt = Number(c.valorTotal || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const valorTotal = c.temValor
+      ? `<strong style="color:#34d399;">R$ ${valorTotalFmt}</strong>${c.valorTotalIncompleto ? ' <span style="color:#f59e0b;font-size:0.72rem;font-weight:600;">+ pendentes</span>' : ''}`
+      : '<span style="color:#f59e0b;font-size:0.8rem;">Incompleto</span>';
     const diff = c.maquinasContratadas
       ? ` <span style="color:${c.totalEquipamentos === c.maquinasContratadas ? '#34d399' : '#f59e0b'};font-size:0.75rem;">(prev. ${c.maquinasContratadas})</span>`
       : '';
@@ -196,6 +200,7 @@ function renderizarTabela(contratos) {
       <td style="text-align:center;"><strong>${c.totalEquipamentos}</strong> ativos${totalGeralInfo}${diff}</td>
       <td style="text-align:center;">${c.maquinasContratadas ?? '<span style="color:var(--text-muted);">—</span>'}</td>
       <td style="text-align:center;">${valorEquip}</td>
+      <td style="text-align:center;">${valorTotal}</td>
       <td>${pendencia} <button type="button" class="btn btn-secondary btn-sm btn-editar" data-id="${c.auvoId}" title="Editar dados do contrato" style="margin-left:6px;padding:3px 9px;font-size:0.75rem;">✏️ Editar</button></td>
     `;
 
