@@ -4,9 +4,13 @@
  */
 
 const API = '/api/contracts';
+const LS_LISTA = 'bpo_auvo_contracts_list_cache_v1';
+const LS_LISTA_SYNC = 'bpo_auvo_contracts_list_last_sync_v1';
 let statusFiltro = 'ativo';
 let buscaTexto = '';
 let syncTimer = null;
+let sincronizandoLista = false;
+let ultimaListaCache = null;
 
 // ── Inicialização ─────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
@@ -26,36 +30,111 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   document.getElementById('btnSync').addEventListener('click', sincronizar);
+  carregarDaCacheLocal();
+  carregarContratos();
 
   // Modal
   document.getElementById('btnFecharModal').addEventListener('click', fecharModal);
   document.getElementById('btnCancelarModal').addEventListener('click', fecharModal);
   document.getElementById('formContrato').addEventListener('submit', salvarContrato);
-
-  carregarContratos();
 });
+
+// ── Cache local (exibição imediata, como no Módulo 11) ────────────────────────
+function salvarListaCache(data) {
+  try {
+    localStorage.setItem(LS_LISTA, JSON.stringify({
+      contratos: data.contratos || [],
+      kpis: data.kpis || {},
+      lastSync: data.lastSync || null,
+      cacheOrigin: data.cacheOrigin || null,
+      persisted: !!data.persisted,
+      salvoEm: new Date().toISOString()
+    }));
+    if (data.lastSync) localStorage.setItem(LS_LISTA_SYNC, JSON.stringify(data.lastSync));
+  } catch (e) { console.warn('Cache local da lista indisponível:', e); }
+}
+
+function carregarDaCacheLocal() {
+  try {
+    const raw = localStorage.getItem(LS_LISTA);
+    if (!raw) return false;
+    const cache = JSON.parse(raw);
+    if (!Array.isArray(cache.contratos) || !cache.contratos.length) return false;
+    ultimaListaCache = cache;
+    atualizarKPIs(cache.kpis || {});
+    atualizarBannerSync(cache.lastSync, cache.cacheOrigin);
+    renderizarTabela(filtrarLocal(cache.contratos));
+    return true;
+  } catch (e) { console.warn('Falha ao ler cache local da lista:', e); return false; }
+}
+
+function filtrarLocal(contratos) {
+  return (contratos || []).filter(c => {
+    const matchStatus = statusFiltro === 'todos' || c.situacao === statusFiltro;
+    const q = buscaTexto.toLowerCase();
+    const matchQ = !q || c.nome.toLowerCase().includes(q)
+      || (c.referencia && c.referencia.toLowerCase().includes(q))
+      || (c.tipoContrato && c.tipoContrato.toLowerCase().includes(q));
+    return matchStatus && matchQ;
+  });
+}
 
 // ── Carregar lista ────────────────────────────────────────────────────────────
 async function carregarContratos() {
-  mostrar('loadingState');
-  esconder('tabelaWrapper');
-  esconder('emptyState');
+  if (sincronizandoLista) return;
+  sincronizandoLista = true;
+  const temCache = !!ultimaListaCache || (() => {
+    try { return !!localStorage.getItem(LS_LISTA); } catch { return false; }
+  })();
+  if (!temCache) { mostrar('loadingState'); esconder('tabelaWrapper'); esconder('emptyState'); }
 
   try {
     const params = new URLSearchParams({ status: statusFiltro, q: buscaTexto });
     const r = await fetch(`${API}?${params}`);
     const data = await r.json();
-
     if (!data.success) throw new Error(data.error || 'Erro desconhecido');
 
+    salvarListaCache(data);
     atualizarKPIs(data.kpis || {});
-    atualizarBannerSync(data.lastSync);
+    atualizarBannerSync(data.lastSync, data.cacheOrigin);
     renderizarTabela(data.contratos || []);
+    if (data.cacheOrigin === 'supabase') agendarAtualizacaoEmSegundoPlano();
   } catch (err) {
-    mostrar('emptyState');
-    document.querySelector('#emptyState p').textContent = 'Erro ao carregar: ' + err.message;
-    esconder('loadingState');
+    if (!temCache) {
+      mostrar('emptyState');
+      document.querySelector('#emptyState p').textContent = 'Erro ao carregar: ' + err.message;
+      esconder('loadingState');
+    }
+  } finally {
+    sincronizandoLista = false;
   }
+}
+
+// ── Atualização em segundo plano quando a resposta veio do cache persistido ──
+let pollTimer = null;
+async function iniciarSyncEmSegundoPlano() {
+  try {
+    await fetch(`${API}?action=sync_background`, { method: 'POST' });
+  } catch { /* polling decide */ }
+}
+
+function agendarAtualizacaoEmSegundoPlano() {
+  iniciarSyncEmSegundoPlano();
+  let tentativas = 0;
+  const verificar = async () => {
+    try {
+      const r = await fetch(`${API}?action=status`);
+      const s = await r.json();
+      if (!s.isSyncing && tentativas > 0) {
+        clearInterval(pollTimer); pollTimer = null;
+        await carregarContratos();
+        return;
+      }
+    } catch { /* tenta de novo */ }
+    if (++tentativas >= 24) { clearInterval(pollTimer); pollTimer = null; }
+  };
+  if (!pollTimer) pollTimer = setInterval(verificar, 5000);
+  verificar();
 }
 
 // ── KPIs ──────────────────────────────────────────────────────────────────────
@@ -67,12 +146,13 @@ function atualizarKPIs(kpis) {
 }
 
 // ── Banner Sync ───────────────────────────────────────────────────────────────
-function atualizarBannerSync(lastSync) {
+function atualizarBannerSync(lastSync, cacheOrigin) {
   const el = document.getElementById('infoUltimaSync');
-  if (!lastSync) { el.textContent = 'Nunca sincronizado'; return; }
+  if (!lastSync?.timestamp) { el.textContent = 'Nunca sincronizado'; return; }
   const dt = new Date(lastSync.timestamp);
   const dur = lastSync.duracaoMs ? ` · ${(lastSync.duracaoMs / 1000).toFixed(1)}s` : '';
-  el.textContent = `Última: ${dt.toLocaleString('pt-BR')} · ${lastSync.grupos ?? '?'} grupos · ${lastSync.equipamentos ?? '?'} equipamentos${dur}`;
+  const origem = cacheOrigin === 'supabase' ? ' · dados salvos (atualizando em segundo plano)' : '';
+  el.textContent = `Última: ${dt.toLocaleString('pt-BR')} · ${lastSync.grupos ?? '?'} grupos · ${lastSync.equipamentos ?? '?'} equipamentos${dur}${origem}`;
 }
 
 // ── Renderizar Tabela ─────────────────────────────────────────────────────────
@@ -152,7 +232,8 @@ async function sincronizar() {
     const r = await fetch(API + '?action=sync', { method: 'POST' });
     const data = await r.json();
     if (!data.success) throw new Error(data.error);
-    atualizarBannerSync(data);
+    salvarListaCache(data);
+    atualizarBannerSync(data, data.cacheOrigin);
     if (Array.isArray(data.contratos)) {
       atualizarKPIs(data.kpis || {});
       const filtrados = data.contratos.filter(c => {

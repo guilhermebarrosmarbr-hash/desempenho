@@ -4,10 +4,12 @@
  */
 
 const API = '/api/contracts';
+const LS_DETALHE_PREFIX = 'bpo_auvo_contract_detail_cache_v1_';
 let contratoId = null;
 let contratoAtual = null;
 let buscaTimer = null;
 let statusEquipFiltro = 'ativo';
+let recarregandoSegundoPlano = false;
 
 // ── Inicialização ─────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
@@ -30,13 +32,44 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
+  carregarDaCacheLocal();
   carregarContrato();
 });
 
+// ── Cache local do detalhe ───────────────────────────────────────────────────
+function salvarNoCacheLocal(data) {
+  try {
+    localStorage.setItem(LS_DETALHE_PREFIX + contratoId, JSON.stringify({
+      contrato: data.contrato,
+      snapMesAnterior: data.snapMesAnterior || null,
+      lastSync: data.lastSync || null,
+      cacheOrigin: data.cacheOrigin || null,
+      salvoEm: new Date().toISOString()
+    }));
+  } catch (e) { console.warn('Cache local do detalhe indisponível:', e); }
+}
+
+function carregarDaCacheLocal() {
+  try {
+    const raw = localStorage.getItem(LS_DETALHE_PREFIX + contratoId);
+    if (!raw) return false;
+    const cache = JSON.parse(raw);
+    if (!cache.contrato) return false;
+    contratoAtual = cache.contrato;
+    renderizarContrato(cache.contrato, cache.snapMesAnterior);
+    return true;
+  } catch (e) { console.warn('Falha ao ler cache local do detalhe:', e); return false; }
+}
+
 // ── Carregar Contrato ─────────────────────────────────────────────────────────
-async function carregarContrato() {
-  document.getElementById('loadingState').style.display = '';
-  document.getElementById('conteudo').style.display = 'none';
+async function carregarContrato({ silencioso = false } = {}) {
+  const temContratoNaTela = !!contratoAtual;
+  if (!temContratoNaTela) {
+    document.getElementById('loadingState').style.display = '';
+    document.getElementById('conteudo').style.display = 'none';
+  }
+  if (silencioso && recarregandoSegundoPlano) return;
+  if (silencioso) recarregandoSegundoPlano = true;
 
   try {
     const r = await fetch(`${API}?action=contrato&id=${contratoId}`);
@@ -44,13 +77,45 @@ async function carregarContrato() {
     if (!data.success) throw new Error(data.error || 'Erro desconhecido');
 
     contratoAtual = data.contrato;
+    salvarNoCacheLocal(data);
     renderizarContrato(data.contrato, data.snapMesAnterior);
+    if (data.cacheOrigin === 'supabase' && !silencioso) agendarAtualizacaoEmSegundoPlano();
   } catch (err) {
-    document.getElementById('loadingState').innerHTML =
-      `<div style="font-size:1.5rem;margin-bottom:12px;">❌</div>
-       <p style="color:#f87171;">Erro: ${err.message}</p>
-       <a href="contratos.html" class="btn btn-secondary" style="margin-top:16px;">← Voltar</a>`;
+    if (!temContratoNaTela) {
+      document.getElementById('loadingState').innerHTML =
+        `<div style="font-size:1.5rem;margin-bottom:12px;">❌</div>
+         <p style="color:#f87171;">Erro: ${err.message}</p>
+         <a href="contratos.html" class="btn btn-secondary" style="margin-top:16px;">← Voltar</a>`;
+    }
+  } finally {
+    if (silencioso) recarregandoSegundoPlano = false;
   }
+}
+
+let pollTimerDetalhe = null;
+async function iniciarSyncEmSegundoPlano() {
+  try {
+    await fetch(`${API}?action=sync_background`, { method: 'POST' });
+  } catch { /* polling decide */ }
+}
+
+function agendarAtualizacaoEmSegundoPlano() {
+  iniciarSyncEmSegundoPlano();
+  let tentativas = 0;
+  const verificar = async () => {
+    try {
+      const r = await fetch(`${API}?action=status`);
+      const s = await r.json();
+      if (!s.isSyncing && tentativas > 0) {
+        clearInterval(pollTimerDetalhe); pollTimerDetalhe = null;
+        await carregarContrato({ silencioso: true });
+        return;
+      }
+    } catch { /* tenta de novo */ }
+    if (++tentativas >= 24) { clearInterval(pollTimerDetalhe); pollTimerDetalhe = null; }
+  };
+  if (!pollTimerDetalhe) pollTimerDetalhe = setInterval(verificar, 5000);
+  verificar();
 }
 
 // ── Renderizar ────────────────────────────────────────────────────────────────

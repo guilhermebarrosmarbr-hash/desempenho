@@ -17,8 +17,13 @@ const https = require('https');
 // ─── Credenciais ─────────────────────────────────────────────────────────────
 const AUVO_API_KEY   = process.env.AUVO_API_KEY;
 const AUVO_API_TOKEN = process.env.AUVO_API_TOKEN;
-const SUPABASE_URL   = process.env.SUPABASE_URL;
-const SUPABASE_KEY   = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const SUPABASE_URL = String(
+  process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://rdjdieirkjlyoooxtdfw.supabase.co'
+).trim().replace(/\/+$/, '');
+const SUPABASE_KEY = String(
+  process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  || 'sb_publishable_OSLZXYjeAk8dVmwAt5-QIQ_kkFxC-V_'
+).trim();
 
 if (!AUVO_API_KEY || !AUVO_API_TOKEN) {
   throw new Error('Credenciais da Auvo não configuradas. Defina AUVO_API_KEY e AUVO_API_TOKEN.');
@@ -30,6 +35,9 @@ const AUVO_BASE = 'api.auvo.com.br';
 let tokenCache = { token: null, expiration: null };
 let syncEmProgresso = false;
 let ultimaSincronizacao = null;
+let cacheOrigem = null;
+let cachePersistido = false;
+let carregarCachePersistidoPromise = null;
 let cacheContratos = {
   grupos: [],           // customergroups raw
   clientes: {},         // { groupId: [customers] }
@@ -157,6 +165,65 @@ async function supabaseQuery(table, method, body = null, filters = '', upsert = 
   return res;
 }
 
+// ─── Cache persistido ─────────────────────────────────────────────────────────
+async function carregarCachePersistido() {
+  if (cacheContratos.grupos.length) return true;
+  if (!carregarCachePersistidoPromise) {
+    carregarCachePersistidoPromise = (async () => {
+      try {
+        const res = await supabaseQuery('auvo_contracts_cache', 'GET', null, "?id=eq.current&select=grupos,clientes,equipamentos,synced_at");
+        if (res?.status === 200 && Array.isArray(res.data) && res.data[0]) {
+          const row = res.data[0];
+          cacheContratos = {
+            grupos: Array.isArray(row.grupos) ? row.grupos : [],
+            clientes: row.clientes && typeof row.clientes === 'object' ? row.clientes : {},
+            equipamentos: Array.isArray(row.equipamentos) ? row.equipamentos : [],
+            timestamp: row.synced_at || null
+          };
+          cacheOrigem = 'supabase';
+          if (cacheContratos.timestamp) {
+            ultimaSincronizacao = {
+              timestamp: cacheContratos.timestamp,
+              status: 'success',
+              grupos: cacheContratos.grupos.length,
+              equipamentos: cacheContratos.equipamentos.length,
+              persisted: true
+            };
+          }
+          return cacheContratos.grupos.length > 0;
+        }
+      } catch (err) {
+        console.warn('Cache persistido indisponível:', err.message);
+      }
+      return false;
+    })().finally(() => { carregarCachePersistidoPromise = null; });
+  }
+  return carregarCachePersistidoPromise;
+}
+
+async function salvarCachePersistido() {
+  try {
+    const res = await supabaseQuery('auvo_contracts_cache', 'POST', {
+      id: 'current',
+      grupos: cacheContratos.grupos,
+      clientes: cacheContratos.clientes,
+      equipamentos: cacheContratos.equipamentos,
+      synced_at: cacheContratos.timestamp || new Date().toISOString(),
+      grupos_count: cacheContratos.grupos.length,
+      equipamentos_count: cacheContratos.equipamentos.length,
+      updated_at: new Date().toISOString()
+    }, '?on_conflict=id', true);
+    if (!res || res.status >= 300) {
+      console.warn('Falha ao persistir cache de contratos:', res?.status, res?.data?.message || res?.raw || '');
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('Falha ao persistir cache de contratos:', err.message);
+    return false;
+  }
+}
+
 // ─── Sincronização Completa ───────────────────────────────────────────────────
 async function sincronizarCompleto() {
   if (syncEmProgresso) return { status: 'already_running' };
@@ -197,6 +264,8 @@ async function sincronizarCompleto() {
       equipamentos,
       timestamp: new Date().toISOString()
     };
+    cacheOrigem = 'auvo';
+    cachePersistido = await salvarCachePersistido().catch(() => false);
 
     // 5. Snapshot mensal
     const anoMes = new Date().toISOString().slice(0, 7); // "YYYY-MM"
@@ -217,7 +286,9 @@ async function sincronizarCompleto() {
       duracaoMs: Date.now() - inicio,
       grupos: grupos.length,
       equipamentos: equipamentos.length,
-      status: 'success'
+      status: 'success',
+      cacheOrigin: cacheOrigem,
+      persisted: cachePersistido
     };
     return { status: 'success', ...ultimaSincronizacao };
 
@@ -332,6 +403,19 @@ async function handler(req, res) {
     const url = new URL(req.url, 'http://localhost');
     const action = url.searchParams.get('action') || 'list';
 
+    // ── POST: iniciar sincronização em segundo plano ─────────────────────────
+    if (req.method === 'POST' && action === 'sync_background') {
+      const temCache = await carregarCachePersistido().catch(() => false);
+      if (!syncEmProgresso) sincronizarCompleto().catch(() => {});
+      return res.status(202).json({
+        success: true,
+        started: true,
+        fromCache: temCache || cacheContratos.grupos.length > 0,
+        isSyncing: true,
+        lastSync: ultimaSincronizacao,
+        cacheOrigin: cacheOrigem
+      });
+    }
     // ── POST: sincronizar ──────────────────────────────────────────────────────
     if (req.method === 'POST' && action === 'sync') {
       try {
@@ -444,9 +528,13 @@ async function handler(req, res) {
 
     // ── GET: status ───────────────────────────────────────────────────────────
     if (action === 'status') {
+      await carregarCachePersistido().catch(() => false);
       return res.status(200).json({
+        success: true,
         isSyncing: syncEmProgresso,
         lastSync: ultimaSincronizacao,
+        cacheOrigin: cacheOrigem,
+        persisted: cachePersistido || cacheOrigem === 'supabase',
         totalGrupos: cacheContratos.grupos.length,
         totalEquipamentos: cacheContratos.equipamentos.length
       });
@@ -457,7 +545,8 @@ async function handler(req, res) {
       const grupoId = url.searchParams.get('id');
       if (!grupoId) return res.status(400).json({ success: false, error: 'Parâmetro id obrigatório.' });
 
-      if (cacheContratos.grupos.length === 0) {
+      const temCache = await carregarCachePersistido().catch(() => false);
+      if (!cacheContratos.grupos.length && !temCache) {
         try { await sincronizarCompleto(); } catch { /* usa cache vazio */ }
       }
 
@@ -558,12 +647,15 @@ async function handler(req, res) {
         success: true,
         contrato,
         snapMesAnterior,
+        cacheOrigin: cacheOrigem,
+        persisted: cachePersistido || cacheOrigem === 'supabase',
         lastSync: ultimaSincronizacao
       });
     }
 
     // ── GET: lista de contratos ───────────────────────────────────────────────
-    if (cacheContratos.grupos.length === 0 && !syncEmProgresso) {
+    const temCacheLista = await carregarCachePersistido().catch(() => false);
+    if (!cacheContratos.grupos.length && !temCacheLista && !syncEmProgresso) {
       try { await sincronizarCompleto(); } catch { /* usa cache */ }
     }
 
@@ -605,6 +697,8 @@ async function handler(req, res) {
       success: true,
       kpis,
       total: contratos.length,
+      cacheOrigin: cacheOrigem,
+      persisted: cachePersistido || cacheOrigem === 'supabase',
       contratos: contratos.map(c => ({
         auvoId: c.auvoId,
         nome: c.nome,
